@@ -200,7 +200,7 @@ export default function GlobalError({
               {content.title}
             </h1>
 
-            <p className="text-sm text-white/50 font-sans leading-relaxed text-center">
+            <p className="text-sm text-white/75 font-sans leading-relaxed text-center">
               {content.description}
             </p>
 
