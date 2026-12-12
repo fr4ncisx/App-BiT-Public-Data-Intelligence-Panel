@@ -17,7 +17,6 @@ import IngestionStatus from "../components/IngestionStatus";
 import IntelligenceQuery from "../components/IntelligenceQuery";
 import {
   Network,
-  ShieldCheck,
   RefreshCw,
   Sun,
   Sunset,
@@ -59,11 +58,16 @@ export default function Home() {
   }, [startTransition]);
 
   // 1. Catalog
-  const { data: catalog, isLoading: catalogLoading, isError: catalogError } = useQuery({
+  const {
+    data: catalog,
+    isLoading: catalogLoading,
+    isError: catalogError,
+    refetch: refetchCatalog,
+  } = useQuery({
     queryKey: ["catalog"],
     queryFn: async () => {
       const res = await apiFetch<Catalog>("/data/catalog");
-      return res.data;
+      return { ...res.data, isDemoData: res.isDemoData };
     },
   });
 
@@ -82,50 +86,54 @@ export default function Home() {
   }, [defaultIndicator, activeIndicator, startTransition]);
 
   // 2. Regions
-  const { data: regions, isLoading: regionsLoading, isError: regionsError } = useQuery({
+  const {
+    data: regions,
+    isLoading: regionsLoading,
+    isError: regionsError,
+    refetch: refetchRegions,
+  } = useQuery({
     queryKey: ["regions", activeIndicator, activePeriod],
     queryFn: async () => {
       if (!activeIndicator || !activePeriod) return null;
       const res = await apiFetch<{ regions: Region[] }>(
         `/maps/regions?indicator=${encodeURIComponent(activeIndicator)}&period=${encodeURIComponent(activePeriod)}`
       );
-      return res.data.regions;
+      return { regions: res.data.regions, isDemoData: res.isDemoData };
     },
     enabled: !!activeIndicator && !!activePeriod,
   });
 
   // Auto-select first region
   useEffect(() => {
-    if (regions && regions.length > 0 && !selectedRegion) {
-      startTransition(() => setSelectedRegion(regions[0]));
+    if (regions?.regions.length && !selectedRegion) {
+      startTransition(() => setSelectedRegion(regions.regions[0]));
     }
   }, [regions, selectedRegion, startTransition]);
 
   const handleNavigateToRegion = (regionName: string) => {
     if (!regionName || !regions) return;
+    const regionList = regions.regions;
     const lower = regionName.toLowerCase();
     let id = "";
     if (lower.includes("norte")     || lower.includes("sc401")    || lower.includes("ingleses"))              id = "norte";
     else if (lower.includes("centro") || lower.includes("historico") || lower.includes("beiramar") || lower.includes("trindade")) id = "centro";
-    else if (lower.includes("sul")    || lower.includes("campeche") || lower.includes("santo"))               id = "sul";
-    else if (lower.includes("leste")  || lower.includes("lagoa")    || lower.includes("barra"))               id = "leste";
+    else if (lower.includes("sur")    || lower.includes("sul") || lower.includes("campeche") || lower.includes("santo")) id = "sul";
+    else if (lower.includes("este") || lower.includes("leste") || lower.includes("lagoa") || lower.includes("barra")) id = "leste";
     else if (lower.includes("continente") || lower.includes("estreito"))                                      id = "continente";
-    const matched = regions.find((r) => r.id === id);
+    const matched = regionList.find((r) => r.id === id);
     if (matched) startTransition(() => setSelectedRegion(matched));
   };
 
   // ── Early returns ──────────────────────────────────────────────────────────
 
-  if (!isClient) return null;
-
-  if (catalogLoading || regionsLoading) {
+  if (!isClient || catalogLoading || regionsLoading) {
     return (
-      <div className="min-h-screen bg-[#060606] text-white flex flex-col items-center justify-center font-mono gap-4">
-        <div className="w-10 h-10 border-t-2 border-emerald-400 rounded-full animate-spin" />
-        <span className="text-sm uppercase tracking-widest text-emerald-400/80 animate-pulse font-bold">
-          Sincronizando Evidencia Territorial...
-        </span>
-      </div>
+      <main id="main-content" aria-busy="true" className="min-h-screen bg-[#060606] text-white flex flex-col items-center justify-center font-mono gap-4">
+        <div aria-hidden="true" className="w-10 h-10 border-t-2 border-emerald-400 rounded-full animate-spin" />
+        <p role="status" aria-live="polite" aria-atomic="true" className="text-sm uppercase tracking-widest text-emerald-300 font-bold">
+          Sincronizando evidencia territorial…
+        </p>
+      </main>
     );
   }
 
@@ -146,7 +154,7 @@ export default function Home() {
         : "Los datos del territorio no se pudieron obtener del servidor. Verifique su conexión a internet y recargue la página.";
 
     return (
-      <div className="min-h-screen bg-[#060606] text-white/90 flex flex-col font-mono p-6 justify-center items-center">
+      <main id="main-content" className="min-h-screen bg-[#060606] text-white/90 flex flex-col font-mono p-6 justify-center items-center">
         <div className="max-w-xl w-full bg-[#0b0c10] border border-white/10 rounded-sm p-8 space-y-5 shadow-2xl relative overflow-hidden">
           <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent" />
           <div className="text-rose-400">
@@ -166,33 +174,44 @@ export default function Home() {
           <h1 className="text-base font-bold uppercase tracking-[0.2em] text-white font-mono text-center">
             {errorTitle}
           </h1>
-          <p className="text-sm text-white/50 font-sans leading-relaxed text-center">
+          <p role="alert" className="text-sm text-white/80 font-sans leading-relaxed text-center">
             {errorDescription}
           </p>
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => { void Promise.all([refetchCatalog(), refetchRegions()]); }}
+            aria-label="Volver a cargar los datos"
             className="w-full px-5 py-2.5 bg-white text-black hover:bg-white/90 font-bold text-sm rounded-sm transition-all cursor-pointer flex items-center justify-center gap-2 uppercase tracking-wider font-mono"
           >
             <RefreshCw className="w-4 h-4" />
             Recargar
           </button>
         </div>
-      </div>
+      </main>
     );
   }
 
   const periods        = catalog.periods      || [];
   const indicatorTypes = (catalog.indicatorTypes as IndicatorType[]) || [];
-  const currentRegions = regions              || [];
+  const currentRegions = regions?.regions ?? [];
+  const isDemoData = Boolean(catalog.isDemoData || regions?.isDemoData);
 
   // ── Main render ────────────────────────────────────────────────────────────
 
   return (
     <div className="min-h-screen bg-[#060606] text-white/90 flex flex-col font-sans selection:bg-white/20 selection:text-white">
+      <a href="#main-content" className="skip-link">
+        Ir al contenido principal
+      </a>
       <DashboardHeader />
 
-      <main className="flex-1 px-4 sm:px-6 py-5 flex flex-col gap-3 lg:gap-5">
+      {isDemoData && (
+        <div role="status" aria-live="polite" className="border-y border-amber-300/60 bg-amber-950 px-4 py-3 text-sm font-semibold text-amber-100">
+          Estás viendo datos de demostración porque no se pudo conectar con el servicio. No uses estos valores como datos reales.
+        </div>
+      )}
+
+      <main id="main-content" tabIndex={-1} className="flex-1 px-4 sm:px-6 py-5 flex flex-col gap-3 lg:gap-5">
 
         {/* ── Filter Panel ─────────────────────────────────────────────────── */}
         <div className="bg-[#0b0c10] border border-white/10 rounded-sm p-4 shadow-md">
@@ -206,20 +225,21 @@ export default function Home() {
           <div className="flex flex-col gap-4">
             {/* Indicator buttons */}
             <div>
-              <span className="text-[11px] font-mono text-white/35 uppercase tracking-widest block mb-2">
+              <span className="text-[11px] font-mono text-white/75 uppercase tracking-widest block mb-2">
                 Dimensión de análisis
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Dimensión de análisis">
                 {indicatorTypes.map((ind) => (
                   <button
                     type="button"
                     key={ind}
                     onClick={() => setActiveIndicator(ind)}
                     id={`indicator-${ind}`}
+                    aria-pressed={activeIndicator === ind}
                     className={`text-sm px-3.5 py-2 rounded-sm border font-mono transition-all cursor-pointer whitespace-nowrap ${
                       activeIndicator === ind
                         ? "bg-emerald-400 text-black border-emerald-400 font-bold"
-                        : "bg-transparent text-white/60 border-white/10 hover:border-white/25 hover:text-white"
+                        : "bg-transparent text-white/75 border-white/10 hover:border-white/25 hover:text-white"
                     }`}
                   >
                     {INDICATOR_LABELS[ind] ?? ind}
@@ -231,10 +251,10 @@ export default function Home() {
             {/* Period selector — pill buttons, not a dropdown */}
             {periods.length > 0 && (
               <div>
-                <span className="text-[11px] font-mono text-white/35 uppercase tracking-widest block mb-2">
+              <span className="text-[11px] font-mono text-white/75 uppercase tracking-widest block mb-2">
                   Franja horaria
                 </span>
-                <div className="flex gap-2 flex-wrap">
+                <div className="flex gap-2 flex-wrap" role="group" aria-label="Franja horaria">
                   {periods.map((p) => {
                     const meta = PERIOD_META[p];
                     const Icon = meta?.Icon;
@@ -245,17 +265,18 @@ export default function Home() {
                         key={p}
                         onClick={() => setActivePeriod(p)}
                         id={`period-${p}`}
+                        aria-pressed={isActive}
                         className={`flex items-center gap-2 text-sm px-3.5 py-2 rounded-sm border font-mono transition-all cursor-pointer ${
                           isActive
                             ? "bg-white/10 text-white border-white/30 font-semibold"
-                            : "bg-transparent text-white/50 border-white/8 hover:border-white/20 hover:text-white/80"
+                            : "bg-transparent text-white/75 border-white/8 hover:border-white/20 hover:text-white/80"
                         }`}
                       >
                         {Icon && <Icon className="w-3.5 h-3.5 flex-shrink-0" />}
                         <span className="flex flex-col items-start leading-none gap-0.5">
                           <span>{meta?.label ?? p}</span>
                           {meta?.range && (
-                            <span className={`text-[10px] font-normal ${isActive ? "text-white/60" : "text-white/30"}`}>
+                            <span className={`text-[10px] font-normal ${isActive ? "text-white/90" : "text-white/70"}`}>
                               {meta.range}
                             </span>
                           )}
@@ -270,28 +291,24 @@ export default function Home() {
         </div>
 
         {/* ── Quick Stats ───────────────────────────────────────────────────── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" role="group" aria-label="Resumen del catálogo">
           {[
-            { label: "Sectores Analizados",  value: `${catalog.regions?.length ?? 0}`,          badge: "Florianópolis", highlight: false },
-            { label: "Dimensiones Activas",   value: `${indicatorTypes.length}`,                badge: "Socio-Digital",  highlight: false },
-            { label: "Regiones Destacadas",   value: `${currentRegions.length}`,                badge: "Mapa",           highlight: false },
-            { label: "Confianza Estadística", value: "98.2%",                                   badge: "k-Anonimato",    highlight: true  },
-          ].map(({ label, value, badge, highlight }) => (
+            { label: "Regiones del catálogo", value: `${catalog.regions?.length ?? 0}`, badge: "Catálogo" },
+            { label: "Indicadores disponibles", value: `${indicatorTypes.length}`, badge: "Catálogo" },
+            { label: "Zonas del mapa", value: `${currentRegions.length}`, badge: "Vista actual" },
+            { label: "Fuentes catalogadas", value: `${catalog.sources?.length ?? 0}`, badge: "Catálogo" },
+          ].map(({ label, value, badge }) => (
             <div
               key={label}
               className="bg-white/[0.02] border border-white/5 p-3.5 rounded-sm flex items-center justify-between gap-2"
             >
               <div className="min-w-0">
-                <span className="text-[10px] text-white/35 font-mono uppercase tracking-widest block truncate">{label}</span>
-                <span className={`text-xl font-light tracking-tight mt-1 block ${highlight ? "text-emerald-400" : "text-white"}`}>
+                <span className="text-xs text-white/75 font-mono uppercase tracking-widest block">{label}</span>
+                <span className="text-xl font-light tracking-tight mt-1 block text-white">
                   {value}
                 </span>
               </div>
-              <span className={`text-[10px] px-2 py-0.5 rounded-sm font-mono uppercase tracking-wider flex-shrink-0 ${
-                highlight
-                  ? "text-emerald-400/80 bg-emerald-400/5 border border-emerald-400/15"
-                  : "text-white/50 bg-white/5 border border-white/8"
-              }`}>
+              <span className="text-xs px-2 py-1 rounded-sm font-mono uppercase tracking-wider flex-shrink-0 text-white/80 bg-white/5 border border-white/20">
                 {badge}
               </span>
             </div>
@@ -316,7 +333,7 @@ export default function Home() {
 
           {/* Detail Panel — izquierda en tablet, 3 cols en xl */}
           <div className="md:col-span-1 xl:col-span-3">
-            <DetailPanel region={selectedRegion} />
+              <DetailPanel region={selectedRegion} activeIndicator={activeIndicator} activePeriod={activePeriod} />
           </div>
 
           {/* AI Query — derecha en tablet, 5 cols en xl (prioritized) */}
@@ -333,6 +350,7 @@ export default function Home() {
           <IndicatorsChart
             regions={currentRegions}
             activeIndicator={activeIndicator || "TRAINING"}
+            activePeriod={activePeriod}
             onSelectRegion={(r) => startTransition(() => setSelectedRegion(r))}
             selectedRegion={selectedRegion}
           />
@@ -342,14 +360,8 @@ export default function Home() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-white/8 bg-black/50 px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between text-[10px] text-white/25 font-mono uppercase tracking-widest gap-2">
+      <footer className="border-t border-white/15 bg-black/50 px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between text-xs text-white/75 font-mono uppercase tracking-widest gap-2">
         <span>© 2026 BiT.INTELLIGENCE · Florianópolis, SC</span>
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1.5">
-            <ShieldCheck className="w-3 h-3 text-emerald-400/60" />
-            k-Anonimato · Privacidad Asegurada
-          </span>
-        </div>
       </footer>
     </div>
   );

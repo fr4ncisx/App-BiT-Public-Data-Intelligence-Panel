@@ -121,16 +121,39 @@ export interface Region {
   name: string;
   regionName?: string;
   type: "CENTRO" | "NORTE" | "SUL" | "LESTE" | "CONTINENTE";
-  gapScore: number; // 0–100 (higher = larger gap)
-  coordinates: [number, number][]; // center coordinate
-  population: number;
-  metrics: {
-    connectivity: number;     // networkCoverage % (0–100)
-    digitalLiteracy: number;  // trainingPrograms % (0–100)
-    mentorEngagement: number; // active mentors count
-    socialIndex: number;      // populationConcentration score (0–100)
-  };
-  details: string;
+  /** Aggregated value for the indicator requested from the backend. */
+  indicatorValue: number | null;
+  indicatorUnit: string | null;
+  indicatorSources: string[];
+  /** Number of backend records grouped into this display region. */
+  aggregatedSubregionCount: number;
+}
+
+/** Formats an API indicator value without assuming an undocumented unit. */
+export function formatIndicatorValue(value: number | null, unit: string | null): string {
+  if (value === null || !Number.isFinite(value)) return "No disponible";
+
+  const formatted = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(value);
+  const normalizedUnit = unit?.trim().toUpperCase();
+
+  switch (normalizedUnit) {
+    case "PERCENT":
+    case "PERCENTAGE":
+      return `${formatted}%`;
+    case "RATIO":
+      return `${formatted} (proporción)`;
+    case "INDEX":
+      return `${formatted} (índice)`;
+    case "ACTIVE_USERS":
+      return `${formatted} usuarios activos`;
+    case "SCORE":
+      return `${formatted} puntos`;
+    case undefined:
+    case "":
+      return formatted;
+    default:
+      return `${formatted} ${unit}`;
+  }
 }
 
 // ── AI Query ──────────────────────────────────────────────────────────────────
@@ -220,6 +243,13 @@ export interface ApiFetchOptions extends RequestInit {
   forceThrowOnFailure?: boolean;
 }
 
+export interface ApiFetchResponse<T> {
+  data: T;
+  error?: string;
+  /** True only for the local development fallback dataset. */
+  isDemoData: boolean;
+}
+
 /**
  * Fetches AI-generated suggested questions from the backend.
  * Questions are pre-generated at cold start and refreshed every 10 minutes.
@@ -245,13 +275,13 @@ interface BackendRegion {
   municipality?: string;
   geoPoint?: { lat: number; lng: number };
   indicators?: {
-    networkCoverage?: { value: number };
-    trainingPrograms?: { value: number };
-    populationConcentration?: { value: number };
+    networkCoverage?: IndicatorDetailDTO | null;
+    trainingPrograms?: IndicatorDetailDTO | null;
+    populationConcentration?: IndicatorDetailDTO | null;
   };
 }
 
-export async function apiFetch<T>(path: string, options?: ApiFetchOptions): Promise<{ data: T; error?: string }> {
+export async function apiFetch<T>(path: string, options?: ApiFetchOptions): Promise<ApiFetchResponse<T>> {
   let baseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080").replace(/\/$/, "");
   if (!baseUrl.includes("/api/v1")) {
     baseUrl = `${baseUrl}/api/v1`;
@@ -286,9 +316,7 @@ export async function apiFetch<T>(path: string, options?: ApiFetchOptions): Prom
       if (normalizedPath.endsWith("/data/catalog")) {
         mappedData = mapBackendCatalog(backendData);
       } else if (normalizedPath.endsWith("/maps/regions")) {
-        const urlParams = new URLSearchParams(path.includes("?") ? path.substring(path.indexOf("?")) : "");
-        const activeIndicator = urlParams.get("indicator") as IndicatorType | null || "TRAINING";
-        mappedData = mapBackendRegions(backendData, activeIndicator);
+        mappedData = mapBackendRegions(backendData);
       } else if (normalizedPath.endsWith("/data/queries")) {
         // AI response is already in the correct AIResponseDTO shape — pass through
         mappedData = backendData;
@@ -297,10 +325,10 @@ export async function apiFetch<T>(path: string, options?: ApiFetchOptions): Prom
         mappedData = backendData;
       }
 
-      return { data: mappedData as T };
+      return { data: mappedData as T, isDemoData: false };
     }
 
-    return { data: jsonResponse as T };
+    return { data: jsonResponse as T, isDemoData: false };
   } catch (err: unknown) {
     if (forceThrowOnFailure) throw err;
 
@@ -312,7 +340,7 @@ export async function apiFetch<T>(path: string, options?: ApiFetchOptions): Prom
 
     const mockData = getMockDataForPath(path, fetchOptions?.body);
     if (mockData !== null) {
-      return { data: mockData as T };
+      return { data: mockData as T, isDemoData: true };
     }
 
     throw new Error(safeMessage);
@@ -377,41 +405,28 @@ function mapBackendCatalog(backendData: Record<string, unknown>): Catalog {
  * Aggregates granular backend sub-regions (e.g. CBD_BEIRAMAR, SC401, LAGOA)
  * into five macro-zones used by the interactive map.
  */
-function mapBackendRegions(
-  backendData: Record<string, unknown>,
-  indicator: IndicatorType
-): { regions: Region[] } {
+function mapBackendRegions(backendData: Record<string, unknown>): { regions: Region[] } {
   const backendRegions = (backendData.regions as BackendRegion[] | undefined) || [];
 
   const zoneDefs = [
     {
       id: "continente", name: "Continente", type: "CONTINENTE" as const,
-      coordinates: [[-27.59, -48.59]] as [number, number][],
-      details: "El área continental de Florianópolis muestra un crecimiento constante pero persisten desafíos de última milla.",
       match: (code: string) => code.includes("SAO_JOSE") || code.includes("ESTREITO") || code.includes("PALHOCA") || code.includes("BIGUACU"),
     },
     {
       id: "centro", name: "Centro Histórico", type: "CENTRO" as const,
-      coordinates: [[-27.595, -48.55]] as [number, number][],
-      details: "La zona central concentra la infraestructura tecnológica más robusta.",
       match: (code: string) => code.includes("CENTRO") || code.includes("CORREDOR") || code.includes("HISTORICO") || code.includes("TRINDADE") || code.includes("BEIRAMAR") || code.includes("CBD"),
     },
     {
       id: "norte", name: "Norte de la Isla", type: "NORTE" as const,
-      coordinates: [[-27.43, -48.45]] as [number, number][],
-      details: "Norte de la Isla tiene una población residencial e industrial dinámica.",
       match: (code: string) => code.includes("INGLESES") || code.includes("JURERE") || code.includes("SC401"),
     },
     {
-      id: "leste", name: "Leste (Lagunas)", type: "LESTE" as const,
-      coordinates: [[-27.58, -48.44]] as [number, number][],
-      details: "Zona costera con fuerte perfil comercial y ambiental local.",
+      id: "leste", name: "Este (Lagunas)", type: "LESTE" as const,
       match: (code: string) => code.includes("LAGOA") || code.includes("BARRA"),
     },
     {
-      id: "sul", name: "Sul de la Isla", type: "SUL" as const,
-      coordinates: [[-27.75, -48.51]] as [number, number][],
-      details: "El Sul de la Isla es el sector con mayor brecha crítica registrada.",
+      id: "sul", name: "Sur de la Isla", type: "SUL" as const,
       match: (code: string) => code.includes("CAMPECHE") || code.includes("SUL") || code.includes("SANTO_AMARO") || code.includes("GOV_CELSO_RAMOS"),
     },
   ];
@@ -422,50 +437,29 @@ function mapBackendRegions(
       return zone.match(code);
     });
 
-    const count = matched.length;
-    let sumConnectivity = 0, sumLiteracy = 0, sumMentors = 0, sumSocial = 0, totalPopulation = 0;
-
-    matched.forEach((br: BackendRegion) => {
-      totalPopulation += 45000;
-      const inds = br.indicators || {};
-      sumConnectivity += inds.networkCoverage?.value ?? 60;
-      sumLiteracy += inds.trainingPrograms?.value != null ? inds.trainingPrograms.value * 100 : 70;
-      sumMentors += inds.trainingPrograms?.value != null ? Math.round(inds.trainingPrograms.value * 50) : 20;
-      sumSocial += inds.populationConcentration?.value != null ? inds.populationConcentration.value / 10000 : 65;
-    });
-
-    const avg = (sum: number) => count > 0 ? Math.round(sum / count) : 0;
-    const avgConnectivity = avg(sumConnectivity) || 65;
-    const avgLiteracy = avg(sumLiteracy) || 72;
-    const avgMentors = avg(sumMentors) || 25;
-    const avgSocial = avg(sumSocial) || 70;
-
-    // Map indicator type to gap score computation
-    let gapScore = 30;
-    if (indicator === "MENTORSHIP" || indicator === "SOCIAL_EXPERIENCE") {
-      gapScore = 100 - (avgMentors * 2);
-    } else if (indicator === "TRAINING") {
-      gapScore = 100 - avgLiteracy;
-    } else if (indicator === "EMPLOYABILITY") {
-      gapScore = 100 - avgConnectivity;
-    } else if (indicator === "MENTAL_HEALTH") {
-      gapScore = 100 - avgSocial;
-    }
+    const measurements = matched
+      .map((region) => region.indicators?.trainingPrograms)
+      .filter((measurement): measurement is IndicatorDetailDTO =>
+        measurement !== null && measurement !== undefined && Number.isFinite(measurement.value)
+      );
+    const units = new Set(measurements.map((measurement) => measurement.unit?.trim() ?? ""));
+    const canAggregate = measurements.length > 0 && units.size === 1;
+    const indicatorValue = canAggregate
+      ? measurements.reduce((sum, measurement) => sum + measurement.value, 0) / measurements.length
+      : null;
+    const indicatorUnit = canAggregate ? measurements[0].unit?.trim() || null : null;
+    const indicatorSources = [...new Set(
+      measurements.map((measurement) => measurement.source?.trim()).filter((source): source is string => Boolean(source))
+    )];
 
     return {
       id: zone.id,
       name: zone.name,
       type: zone.type,
-      gapScore: Math.max(10, Math.min(95, Math.round(gapScore))),
-      coordinates: zone.coordinates,
-      population: totalPopulation > 0 ? totalPopulation : 80000,
-      metrics: {
-        connectivity: avgConnectivity,
-        digitalLiteracy: avgLiteracy,
-        mentorEngagement: avgMentors,
-        socialIndex: avgSocial,
-      },
-      details: `${zone.details} Consolidado de ${count} sub-sectores activos.`,
+      indicatorValue,
+      indicatorUnit,
+      indicatorSources,
+      aggregatedSubregionCount: matched.length,
     };
   });
 
@@ -605,14 +599,14 @@ function getMockDataForPath(
       geoPoint: { lat: -27.595, lng: -48.548 },
       indicators: {
         networkCoverage:          { value: Math.round(networkCoverage * improvementFactor * 10) / 10,         unit: "PERCENT", source: "network_coverage.csv" },
-        trainingPrograms:         { value: Math.round(trainingPrograms * improvementFactor * 100) / 100,       unit: "RATIO",   source: "training_programs.csv" },
+      trainingPrograms:         { value: Math.round(trainingPrograms * improvementFactor * 100) / 100,       unit: "RATIO",   source: "Datos de demostración" },
         populationConcentration:  { value: Math.round(populationConcentration * improvementFactor),            unit: "SCORE",   source: "tensor_concentracao.csv" },
       },
     }));
 
     // Map BackendRegion[] → Region[] (same as real backend path)
     const backendData = { regions };
-    const mapped = mapBackendRegions(backendData, indicator);
+    const mapped = mapBackendRegions(backendData);
 
     // Suppress unused 'indicator' warning — used for future per-indicator filtering
     void indicator;
