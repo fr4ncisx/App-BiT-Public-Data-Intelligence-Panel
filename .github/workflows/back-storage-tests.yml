@@ -23,7 +23,9 @@ jobs:
 
     services:
       minio:
-        image: minio/minio:latest
+        # Official MinIO community images are no longer published.
+        # Pinned pgsty mirror; the image includes curl and mc.
+        image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
         ports:
           - "9000:9000"
         env:
@@ -63,11 +65,9 @@ jobs:
 
       - name: Create MinIO bucket
         run: |
-          curl -sSL https://dl.min.io/client/mc/release/linux-amd64/mc -o ./mc
-          chmod +x ./mc
-          ./mc alias set local http://localhost:9000 appbit_admin appbit_admin
-          ./mc mb --ignore-existing local/appbit-datasets
-          rm ./mc
+          docker run --rm --network host --entrypoint /bin/sh \
+            pgsty/mc:RELEASE.2026-12-07T07-00-00Z@sha256:a06865b0188e26e91e710f38ade6025c71de209a90035607822f1518f949e6b9 \
+            -c 'mc alias set local http://127.0.0.1:9000 appbit_admin appbit_admin && mc mb --ignore-existing local/appbit-datasets'
 
       - name: Run storage integration tests
         run: |
