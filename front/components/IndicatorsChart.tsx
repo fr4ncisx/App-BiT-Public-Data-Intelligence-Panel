@@ -1,166 +1,177 @@
 "use client";
 
 import React from "react";
-import { Region, INDICATOR_LABELS, IndicatorType } from "../lib/api";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  Cell
-} from "recharts";
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BarChart3 } from "lucide-react";
+import {
+  formatIndicatorValue,
+  INDICATOR_LABELS,
+  IndicatorType,
+  Region,
+} from "../lib/api";
 
 interface ChartRecord {
   id: string;
   name: string;
   fullName: string;
-  value: number;
+  value: number | null;
+  unit: string | null;
+  sources: string[];
   rawRegion: Region;
 }
 
-// Must be defined at module scope — react-hooks/static-components rule
 const CustomTooltip = ({
   active,
   payload,
-  activeIndicator,
+  indicatorLabel,
 }: {
   active?: boolean;
-  payload?: Array<{ payload?: ChartRecord }>;
-  activeIndicator: string;
+  payload?: ReadonlyArray<{ payload?: ChartRecord }>;
+  indicatorLabel: string;
 }) => {
-  if (active && payload && payload.length) {
-    const data = payload[0].payload;
-    if (!data) return null;
-    const isMentors = activeIndicator === "MENTORSHIP";
-    return (
-      <div className="bg-[#0f111a] border border-white/10 p-3 shadow-2xl font-mono text-sm space-y-1 rounded-sm">
-        <p className="font-bold text-white uppercase">{data.fullName}</p>
-        <p className="text-white/50 uppercase tracking-widest text-xs">
-          {INDICATOR_LABELS[activeIndicator as IndicatorType] ?? activeIndicator}:{" "}
-          <span className="text-white font-bold">{data.value}{isMentors ? "" : "%"}</span>
-        </p>
-      </div>
-    );
-  }
-  return null;
+  if (!active || !payload?.length) return null;
+  const data = payload[0]?.payload;
+  if (!data) return null;
+
+  return (
+    <div className="bg-[#0f111a] border border-white/20 p-3 shadow-2xl font-mono text-sm space-y-1 rounded-sm">
+      <p className="font-bold text-white">{data.fullName}</p>
+      <p className="text-white/80">
+        {indicatorLabel}: <span className="font-bold text-white">{formatIndicatorValue(data.value, data.unit)}</span>
+      </p>
+      <p className="text-xs text-white/70">
+        Fuente: {data.sources.length > 0 ? data.sources.join(", ") : "No declarada"}
+      </p>
+    </div>
+  );
 };
 
 interface ChartProps {
   regions: Region[];
   activeIndicator: string;
+  activePeriod: string;
   onSelectRegion: (region: Region) => void;
   selectedRegion: Region | null;
 }
 
-export default function IndicatorsChart({ 
-  regions, 
-  activeIndicator, 
-  onSelectRegion,
-  selectedRegion
-}: ChartProps) {
-
-  // Prepare chart-friendly data based on active indicator (uses backend IndicatorType keys)
-  const chartData = regions.map((r) => {
-    let value = r.gapScore;
-    const m = r.metrics;
-
-    if (activeIndicator === "EMPLOYABILITY") {
-      value = m?.connectivity ?? r.gapScore;
-    } else if (activeIndicator === "TRAINING") {
-      value = m?.digitalLiteracy ?? r.gapScore;
-    } else if (activeIndicator === "MENTORSHIP") {
-      value = m?.mentorEngagement ?? r.gapScore;
-    } else if (activeIndicator === "MENTAL_HEALTH" || activeIndicator === "SOCIAL_EXPERIENCE") {
-      value = m?.socialIndex ?? r.gapScore;
-    }
-
-    return {
-      id: r.id,
-      name: (r.name || r.regionName || "Sin nombre").split(" ")[0],
-      fullName: r.name || r.regionName || "Sin nombre",
-      value,
-      rawRegion: r,
-    };
-  });
-
-  const getValueLabel = () => {
-    if (activeIndicator === "MENTORSHIP") return "Mentores Activos";
-    return "% Cobertura / Nivel";
-  };
+export default function IndicatorsChart({ regions, activeIndicator, activePeriod, onSelectRegion, selectedRegion }: ChartProps) {
+  const indicatorLabel = INDICATOR_LABELS[activeIndicator as IndicatorType] ?? activeIndicator;
+  const periodLabel = ({ MANHA: "Mañana", TARDE: "Tarde", NOITE: "Noche", MADRUGADA: "Madrugada" } as Record<string, string>)[activePeriod] ?? activePeriod;
+  const chartData: ChartRecord[] = regions.map((region) => ({
+    id: region.id,
+    name: (region.name || region.regionName || "Sin nombre").split(" ")[0],
+    fullName: region.name || region.regionName || "Sin nombre",
+    value: region.indicatorValue,
+    unit: region.indicatorUnit,
+    sources: region.indicatorSources,
+    rawRegion: region,
+  }));
+  const isPercentage = chartData.some((entry) => ["PERCENT", "PERCENTAGE"].includes(entry.unit?.toUpperCase() ?? ""));
 
   return (
-    <div className="bg-[#0b0c10] border border-white/10 rounded-sm p-4 lg:p-6 shadow-2xl flex flex-col h-full min-h-[200px] lg:min-h-[300px]">
-      
-      {/* Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-5">
-        <div>
-          <h2 className="text-sm font-bold text-white flex items-center gap-2.5 uppercase tracking-wider font-mono">
-            <BarChart3 className="w-5 h-5 text-emerald-400" />
-            <span>Métricas Comparativas</span>
-          </h2>
-          <p className="text-sm text-white/50 mt-2 leading-relaxed">
-            Análisis de distribución de {activeIndicator} por región de Florianópolis
-          </p>
-        </div>
+    <section
+      aria-labelledby="indicator-chart-title"
+      className="bg-[#0b0c10] border border-white/10 rounded-sm p-4 lg:p-6 shadow-2xl flex flex-col h-full min-h-[250px] lg:min-h-[360px]"
+    >
+      <div className="pb-4 border-b border-white/10 mb-5">
+        <h2 id="indicator-chart-title" className="text-sm font-bold text-white flex items-center gap-2.5 uppercase tracking-wider font-mono">
+          <BarChart3 aria-hidden="true" className="w-5 h-5 text-emerald-400" />
+          <span>Métricas comparativas</span>
+        </h2>
+        <p className="text-sm text-white/75 mt-2 leading-relaxed">
+          Comparación de {indicatorLabel} por región para la franja {periodLabel}.
+        </p>
       </div>
 
-      {/* Chart Wrapper */}
-      <div className="flex-1 w-full min-h-[180px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={chartData}
-            margin={{ top: 5, right: 10, left: -20, bottom: 5 }}
-            onClick={(state) => {
-              if (state && state.activePayload) {
-                onSelectRegion(state.activePayload[0].payload.rawRegion);
-              }
-            }}
-          >
-            <XAxis 
-              dataKey="name" 
-              stroke="#ffffff44" 
-              fontSize={12}
-              tickLine={false}
-              fontFamily="monospace"
-            />
-            <YAxis 
-              stroke="#ffffff44" 
-              fontSize={12}
-              tickLine={false}
-              fontFamily="monospace"
-              domain={[0, activeIndicator === "MENTORSHIP" ? "auto" : 100]}
-            />
-            <Tooltip
-              content={(props) => <CustomTooltip {...props} activeIndicator={activeIndicator} />}
-              cursor={{ fill: "rgba(255,255,255,0.02)" }}
-            />
-            <Bar dataKey="value" radius={[2, 2, 0, 0]}>
+      <figure className="flex-1 w-full min-h-[180px]" aria-describedby="indicator-chart-description">
+        <figcaption id="indicator-chart-description" className="sr-only">
+          Gráfico de barras comparativo de {indicatorLabel} para la franja {periodLabel}. Los valores, las fuentes informadas y los controles de selección están disponibles en la tabla siguiente.
+        </figcaption>
+        <div aria-hidden="true" className="h-full w-full min-h-[180px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              accessibilityLayer={false}
+              data={chartData}
+              margin={{ top: 5, right: 10, left: -20, bottom: 5 }}
+            >
+              <XAxis dataKey="name" stroke="#c7cbd1" fontSize={12} tickLine={false} fontFamily="monospace" />
+              <YAxis
+                stroke="#c7cbd1"
+                fontSize={12}
+                tickLine={false}
+                fontFamily="monospace"
+                domain={isPercentage ? [0, 100] : [0, "auto"]}
+              />
+              <Tooltip content={(props) => <CustomTooltip {...props} indicatorLabel={indicatorLabel} />} cursor={{ fill: "rgba(255,255,255,0.06)" }} />
+              <Bar dataKey="value" radius={[2, 2, 0, 0]}>
+                {chartData.map((entry) => {
+                  const isSelected = selectedRegion?.id === entry.id;
+                  return (
+                    <Cell
+                      key={`cell-${entry.id}`}
+                      fill={isSelected ? "#34d399" : "#aeb8c5"}
+                      stroke={isSelected ? "#34d399" : "#aeb8c5"}
+                      strokeWidth={isSelected ? 2 : 0.5}
+                    />
+                  );
+                })}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </figure>
+
+      <details className="mt-4 border-t border-white/15 pt-3">
+        <summary className="cursor-pointer rounded-sm text-sm font-semibold text-white underline decoration-white/60 underline-offset-4 focus-visible:outline-none">
+          Ver valores y elegir región
+        </summary>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Valores de {indicatorLabel} por región para la franja {periodLabel}, con fuentes declaradas y controles de selección.</caption>
+            <thead>
+              <tr className="border-b border-white/20 text-white/80">
+                <th scope="col" className="py-2 pr-3 font-semibold">Región</th>
+                <th scope="col" className="py-2 pr-3 font-semibold">Valor</th>
+                <th scope="col" className="py-2 pr-3 font-semibold">Fuente informada</th>
+                <th scope="col" className="py-2 font-semibold">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
               {chartData.map((entry) => {
                 const isSelected = selectedRegion?.id === entry.id;
                 return (
-                  <Cell 
-                    key={`cell-${entry.id}`} 
-                    className="transition-all duration-300 cursor-pointer"
-                    fill={isSelected ? "#34d399" : "rgba(255,255,255,0.15)"}
-                    stroke={isSelected ? "#34d399" : "rgba(255,255,255,0.3)"}
-                    strokeWidth={isSelected ? 2 : 0.5}
-                  />
+                  <tr key={entry.id} className="border-b border-white/10 text-white/90">
+                    <th scope="row" className="py-2 pr-3 font-medium">{entry.fullName}</th>
+                    <td className="py-2 pr-3">{formatIndicatorValue(entry.value, entry.unit)}</td>
+                    <td className="py-2 pr-3 break-words">
+                      {entry.sources.length > 0 ? entry.sources.join(", ") : "No declarada"}
+                    </td>
+                    <td className="py-2">
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => onSelectRegion(entry.rawRegion)}
+                        className="min-h-10 rounded-sm border border-white/25 px-3 py-2 text-sm text-white hover:border-emerald-300 focus-visible:outline-none"
+                      >
+                        {isSelected ? "Seleccionada" : "Seleccionar"}
+                      </button>
+                    </td>
+                  </tr>
                 );
               })}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+              {chartData.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-3 text-white/80">No hay regiones para mostrar.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </details>
 
-      {/* Footer Meta */}
-      <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between text-xs text-white/35 font-mono uppercase tracking-widest">
-        <span>Fuente: ANATEL / IBGE / Red Mentores</span>
-        <span className="text-white/50">{getValueLabel()}</span>
-      </div>
-
-    </div>
+      <p className="mt-3 text-xs text-white/75">
+        La tabla conserva la unidad y la fuente declaradas por el servicio; un dato ausente aparece como no disponible.
+      </p>
+    </section>
   );
 }

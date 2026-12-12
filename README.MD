@@ -159,21 +159,30 @@ Todas las respuestas usan un **envelope estándar** (`success`, `status`, `code`
 
 ## Puesta en marcha
 
+### Stack completo con Docker (recomendado)
+
 ```bash
-# 1. Infraestructura local (MinIO + PostgreSQL)
-docker compose -f back/compose.yaml up -d
+# 1. Configuración local (no se versionan secretos)
+cp back/.env.example back/.env
+cp back/db.env.example back/db.env
+# Editá back/.env y completá SPRING_AI_GOOGLE_GENAI_API_KEY.
 
-# 2. Backend (perfil dev)
-cd back && ./mvnw spring-boot:run
-
-# 3. Frontend
-cd front && pnpm install && pnpm dev
-
-# 4. Salud del backend
-curl http://localhost:9090/actuator/health
+# 2. Construir y levantar todo el stack
+docker compose up -d --build
 ```
 
-Puertos por defecto: **8080** (API), **9090** (health/actuator) y **3000** (frontend). Todos son configurables: el backend vía `SERVER_PORT` y `MANAGEMENT_SERVER_PORT` (variables de entorno o `.env`); el frontend vía `pnpm dev -p <puerto>`. La URL del backend se define en el frontend con `NEXT_PUBLIC_API_BASE_URL`.
+- Frontend: `http://localhost`
+- API: `http://localhost:8080` (Swagger UI en `http://localhost:8080/swagger-ui.html` cuando el perfil lo expone)
+- Consola MinIO: `http://localhost:9001` (credenciales locales por defecto: `appbit_minio_admin` / `appbit_minio_admin_password`)
+- Salud del backend (el puerto 9090 no se publica): `docker compose exec backend wget -qO- http://127.0.0.1:9090/actuator/health`
+
+El stack arranca con la base vacía y la ingesta desactivada. Para cargar datos, subí los CSV al bucket local (`appbit-datasets`, prefijo `raw/visent-cdrview`) o apuntá `APPBIT_STORAGE_R2_ENDPOINT` a B2 y activá `APPBIT_INGESTION_ENABLED=true`. Con `APPBIT_INGESTION_FAIL_FAST=true`, un archivo faltante aborta el arranque.
+
+### Desarrollo en host
+
+Para correr backend y frontend fuera de Docker, seguí `back/README.md` y `front/README.md`. El compose de `back/compose.yaml` levanta únicamente MinIO; PostgreSQL y el resto del stack están en `compose.yml`.
+
+Puertos por defecto del stack completo: **80** (frontend), **8080** (API) y **9000/9001** (MinIO). El puerto **9090** (health/actuator) solo es accesible dentro de la red de Compose; no se publica. En desarrollo en host, el frontend usa **3000** y el backend publica **9090**. Todos son configurables: el backend vía `SERVER_PORT` y `MANAGEMENT_SERVER_PORT`; el frontend vía `pnpm dev -p <puerto>`. La URL del backend se define en el frontend con `NEXT_PUBLIC_API_BASE_URL`.
 
 ---
 

@@ -1,7 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useMemo, useEffectEvent } from "react";
-import { Region } from "../lib/api";
+import React, { useEffect, useRef, useMemo, useEffectEvent, useState } from "react";
+import {
+  formatIndicatorValue,
+  INDICATOR_LABELS,
+  IndicatorType,
+  Region,
+} from "../lib/api";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -16,20 +21,6 @@ function escapeHtml(str: string): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
-
-/** Tiny circular divIcon for antenna towers */
-const getAntennaIcon = (color: string, glow = false) =>
-  L.divIcon({
-    className: "",
-    html: `<div style="
-      width: 8px; height: 8px; border-radius: 50%;
-      background: ${color};
-      border: 1.5px solid rgba(255,255,255,0.6);
-      box-shadow: 0 0 ${glow ? "14px 4px" : "6px 1px"} ${color};
-    "></div>`,
-    iconSize: [8, 8],
-    iconAnchor: [4, 4],
-  });
 
 /** Large pulsing region beacon for AI highlights */
 const getAiBeaconIcon = (color: string) =>
@@ -67,43 +58,29 @@ const REGION_COORDINATES: Record<string, [number, number]> = {
   sul:        [-27.7212, -48.5110],
 };
 
-/** Gap color scale */
-const gapColor = (score: number) => {
-  if (score > 50) return "#f43f5e"; // rose – severe
-  if (score > 35) return "#f59e0b"; // amber – moderate
-  return "#10b981";                 // emerald – controlled
-};
+const CARTO_API_KEY = process.env.NEXT_PUBLIC_CARTO_API_KEY?.trim() ?? "";
+const CARTO_DARK_MATTER_TILE_URL = CARTO_API_KEY
+  ? "https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=" +
+    encodeURIComponent(CARTO_API_KEY)
+  : null;
+const OPENSTREETMAP_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TILE_ERROR_THRESHOLD = 3;
+const TILE_ERROR_WINDOW_MS = 10_000;
 
-/** Ant towers spread across all five districts */
-const ANTENNA_NODES = [
-  // Continente
-  { lat: -27.5880, lng: -48.5780, region: "continente" },
-  { lat: -27.5820, lng: -48.5720, region: "continente" },
-  { lat: -27.5920, lng: -48.5700, region: "continente" },
-  // Centro
-  { lat: -27.5960, lng: -48.5450, region: "centro" },
-  { lat: -27.5930, lng: -48.5520, region: "centro" },
-  { lat: -27.6010, lng: -48.5400, region: "centro" },
-  { lat: -27.5975, lng: -48.5500, region: "centro" },
-  // Norte
-  { lat: -27.4420, lng: -48.4450, region: "norte" },
-  { lat: -27.4580, lng: -48.4560, region: "norte" },
-  { lat: -27.4620, lng: -48.4350, region: "norte" },
-  { lat: -27.4380, lng: -48.4600, region: "norte" },
-  { lat: -27.4700, lng: -48.4480, region: "norte" },
-  // Leste
-  { lat: -27.5980, lng: -48.4580, region: "leste" },
-  { lat: -27.6050, lng: -48.4680, region: "leste" },
-  { lat: -27.5900, lng: -48.4700, region: "leste" },
-  // Sul
-  { lat: -27.7180, lng: -48.5080, region: "sul" },
-  { lat: -27.7300, lng: -48.5150, region: "sul" },
-  { lat: -27.7050, lng: -48.5200, region: "sul" },
-  { lat: -27.7400, lng: -48.5050, region: "sul" },
-];
+const CARTO_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+const OPENSTREETMAP_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 // ── Tooltip html helper ───────────────────────────────────────────────────────
-const regionTooltipHtml = (name: string, score: number, color: string, isAiHighlight: boolean) => `
+const regionTooltipHtml = (
+  name: string,
+  indicatorLabel: string,
+  valueLabel: string,
+  sourceLabel: string,
+  color: string,
+  isAiHighlight: boolean
+) => `
   <div style="
     font-family: monospace;
     font-size: 13px;
@@ -116,11 +93,10 @@ const regionTooltipHtml = (name: string, score: number, color: string, isAiHighl
     min-width: 180px;
     box-shadow: 0 4px 20px rgba(0,0,0,0.6);
   ">
-    ${isAiHighlight ? `<div style="font-size:10px;color:${color};margin-bottom:4px;letter-spacing:1px;text-transform:uppercase;font-weight:700;">⚡ Región Analizada por IA</div>` : ""}
+    ${isAiHighlight ? `<div style="font-size:11px;color:#fcd34d;margin-bottom:4px;letter-spacing:1px;text-transform:uppercase;font-weight:700;">Región destacada por IA</div>` : ""}
     <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${name}</div>
-    <div style="color:rgba(255,255,255,0.5);font-size:11px;text-transform:uppercase;letter-spacing:1px;">
-      Brecha: <span style="color:${color};font-weight:700;">${score.toFixed(1)}%</span>
-    </div>
+    <div style="color:#e2e8f0;font-size:12px;margin-bottom:3px;">${indicatorLabel}: <strong>${valueLabel}</strong></div>
+    <div style="color:#cbd5e1;font-size:11px;">Fuente: ${sourceLabel}</div>
   </div>
 `;
 
@@ -146,9 +122,9 @@ export default function MapComponent({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const overlayLayerRef = useRef<L.LayerGroup | null>(null);
-  const heatLayerRef = useRef<L.LayerGroup | null>(null);
   const aiLayerRef = useRef<L.LayerGroup | null>(null);
-  const clickHandlersRef = useRef<Array<{ target: L.Layer; type: string; fn: () => void }>>([]);
+  const pathCleanupHandlersRef = useRef<Array<() => void>>([]);
+  const [basemapNotice, setBasemapNotice] = useState<"fallback" | "error" | null>(null);
 
   const onRegionClick = useEffectEvent((region: Region) => {
     onSelectRegion(region);
@@ -160,9 +136,10 @@ export default function MapComponent({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let map: L.Map | null = null;
     try {
-      const map = L.map(containerRef.current, {
+      const mapInstance = L.map(containerRef.current, {
         center: [-27.5850, -48.5100],
         zoom: 11,
         minZoom: 10,
@@ -170,54 +147,113 @@ export default function MapComponent({
         zoomControl: true,
         attributionControl: true,
       });
+      map = mapInstance;
 
-      mapRef.current = map;
+      mapRef.current = mapInstance;
+
+      const zoomIn = containerRef.current.querySelector<HTMLAnchorElement>(".leaflet-control-zoom-in");
+      const zoomOut = containerRef.current.querySelector<HTMLAnchorElement>(".leaflet-control-zoom-out");
+      zoomIn?.setAttribute("aria-label", "Acercar el mapa");
+      zoomIn?.setAttribute("title", "Acercar el mapa");
+      zoomOut?.setAttribute("aria-label", "Alejar el mapa");
+      zoomOut?.setAttribute("title", "Alejar el mapa");
 
       // Re-measure after layout settles (dynamic import + grid hydration)
-      timer = setTimeout(() => map.invalidateSize(), 300);
+      timer = setTimeout(() => mapInstance.invalidateSize(), 300);
 
-      // Basemap: CartoDB Dark Matter — clean, professional, telco-friendly
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        subdomains: "abcd",
-        maxZoom: 20,
-      }).addTo(map);
+      const recentTileErrors: number[] = [];
+      let activeBasemap: "carto" | "osm" = CARTO_DARK_MATTER_TILE_URL ? "carto" : "osm";
+      let cartoLayer: L.TileLayer | null = null;
+      let osmLayer: L.TileLayer | null = null;
+
+      function startOsmLayer(isFallback: boolean) {
+        activeBasemap = "osm";
+        recentTileErrors.length = 0;
+        osmLayer = L.tileLayer(OPENSTREETMAP_TILE_URL, {
+          attribution: OPENSTREETMAP_ATTRIBUTION,
+          maxZoom: 19,
+        });
+        osmLayer.on("tileerror", handleOsmTileError);
+        osmLayer.addTo(mapInstance);
+        if (isFallback) setBasemapNotice("fallback");
+      }
+
+      function recordTileError(provider: "carto" | "osm") {
+        if (activeBasemap !== provider) return;
+
+        const now = Date.now();
+        const windowStart = now - TILE_ERROR_WINDOW_MS;
+        while (recentTileErrors.length > 0 && recentTileErrors[0] < windowStart) {
+          recentTileErrors.shift();
+        }
+        recentTileErrors.push(now);
+        if (recentTileErrors.length < TILE_ERROR_THRESHOLD) return;
+
+        recentTileErrors.length = 0;
+        if (provider === "carto") {
+          cartoLayer?.off("tileerror", handleCartoTileError);
+          if (cartoLayer && mapInstance.hasLayer(cartoLayer)) {
+            mapInstance.removeLayer(cartoLayer);
+          }
+          startOsmLayer(true);
+          return;
+        }
+
+        setBasemapNotice("error");
+      }
+
+      function handleCartoTileError() {
+        recordTileError("carto");
+      }
+
+      function handleOsmTileError() {
+        recordTileError("osm");
+      }
+
+      if (CARTO_DARK_MATTER_TILE_URL) {
+        cartoLayer = L.tileLayer(CARTO_DARK_MATTER_TILE_URL, {
+          attribution: CARTO_ATTRIBUTION,
+          maxZoom: 20,
+        });
+        cartoLayer.on("tileerror", handleCartoTileError);
+        cartoLayer.addTo(mapInstance);
+      } else {
+        startOsmLayer(false);
+      }
 
       // Add a subtle blue-teal overlay for the Florianópolis bay area
       L.rectangle(
         [[-27.45, -48.62], [-27.78, -48.41]],
         { color: "transparent", fillColor: "#0ea5e9", fillOpacity: 0.03, weight: 0 }
-      ).addTo(map);
+      ).addTo(mapInstance);
 
-      // Layer groups for different visual elements
-      heatLayerRef.current = L.layerGroup().addTo(map);
-      overlayLayerRef.current = L.layerGroup().addTo(map);
-      aiLayerRef.current = L.layerGroup().addTo(map);
+      // Layer groups for region controls and AI highlighting.
+      overlayLayerRef.current = L.layerGroup().addTo(mapInstance);
+      aiLayerRef.current = L.layerGroup().addTo(mapInstance);
 
       return () => {
-        clearTimeout(timer);
-        map.remove();
-        mapRef.current = null;
+        if (timer) clearTimeout(timer);
+        cartoLayer?.off("tileerror", handleCartoTileError);
+        osmLayer?.off("tileerror", handleOsmTileError);
+        mapInstance.remove();
+        if (mapRef.current === mapInstance) mapRef.current = null;
       };
     } catch {
-      // Leaflet init failed — render nothing, parent will show fallback
+      if (timer) clearTimeout(timer);
+      map?.remove();
+      mapRef.current = null;
     }
   }, []);
 
   // ── Update region overlays whenever data or selection changes ───────────────
   useEffect(() => {
     const map = mapRef.current;
-    const heatLayer = heatLayerRef.current;
     const overlayLayer = overlayLayerRef.current;
-    if (!map || !heatLayer || !overlayLayer) return;
+    if (!map || !overlayLayer) return;
 
-    heatLayer.clearLayers();
+    pathCleanupHandlersRef.current.forEach((cleanup) => cleanup());
+    pathCleanupHandlersRef.current = [];
     overlayLayer.clearLayers();
-
-    // Clean up previous subscriptions
-    clickHandlersRef.current.forEach(({ target, type, fn }) => { target.off(type, fn); });
-    clickHandlersRef.current = [];
 
     regions.forEach((region) => {
       const coords = REGION_COORDINATES[region.id];
@@ -225,46 +261,77 @@ export default function MapComponent({
 
       const isSelected = selectedRegion?.id === region.id;
       const isAiHighlight = aiRegionSet.has(region.id);
-      const color = gapColor(region.gapScore);
+      const color = isSelected ? "#34d399" : isAiHighlight ? "#fbbf24" : "#cbd5e1";
+      const indicatorLabel = INDICATOR_LABELS[activeIndicator as IndicatorType] ?? activeIndicator;
+      const valueLabel = formatIndicatorValue(region.indicatorValue, region.indicatorUnit);
+      const sourceNames = region.indicatorSources.length > 0 ? region.indicatorSources.join(", ") : "no declarada";
+      const sourceLabel = escapeHtml(sourceNames);
+      const regionName = region.name || region.regionName || "Zona";
 
-      // ── Heat spot (large semi-transparent radial fill) ──
-      // Multiple stacked circles simulate a radial heat gradient
-      const baseRadius = 1200 + region.gapScore * 30;
-
-      // Outer glow (very transparent)
-      L.circle(coords, {
-        radius: baseRadius * 1.8,
-        fillColor: color,
-        fillOpacity: 0.04,
-        color: "transparent",
-        weight: 0,
-      }).addTo(heatLayer);
-
-      // Mid glow
-      L.circle(coords, {
-        radius: baseRadius * 1.2,
-        fillColor: color,
-        fillOpacity: 0.08,
-        color: "transparent",
-        weight: 0,
-      }).addTo(heatLayer);
-
-      // Core heat spot
+      // Neutral region shape: color communicates selection/highlighting only.
       const coreCircle = L.circle(coords, {
-        radius: baseRadius,
+        radius: 1500,
         fillColor: color,
-        fillOpacity: isSelected ? 0.38 : isAiHighlight ? 0.30 : 0.18,
-        color: isSelected ? "#34d399" : isAiHighlight ? color : color,
+        fillOpacity: isSelected ? 0.28 : isAiHighlight ? 0.18 : 0.10,
+        color,
         weight: isSelected ? 3.5 : isAiHighlight ? 2.5 : 1.5,
-        opacity: isSelected ? 1.0 : isAiHighlight ? 0.8 : 0.55,
+        opacity: isSelected || isAiHighlight ? 1.0 : 0.8,
         dashArray: isAiHighlight && !isSelected ? "8 4" : undefined,
       });
 
       const clickHandler = () => onRegionClick(region);
+      const keydownHandler: EventListener = (event) => {
+        const keyboardEvent = event as KeyboardEvent;
+        if (keyboardEvent.key !== "Enter" && keyboardEvent.key !== " ") return;
+        keyboardEvent.preventDefault();
+        onRegionClick(region);
+      };
+      let renderedPath: Element | null = null;
+      const updatePathVisibility = () => {
+        if (!renderedPath) return;
+        const isInsideMapView = map.getBounds().intersects(coreCircle.getBounds());
+        renderedPath.setAttribute("tabindex", isInsideMapView ? "0" : "-1");
+        renderedPath.setAttribute("aria-hidden", String(!isInsideMapView));
+      };
+      const addPathAccessibility = () => {
+        const path = coreCircle.getElement();
+        if (!path) return;
+        renderedPath = path;
+        path.setAttribute("tabindex", "0");
+        path.setAttribute("role", "button");
+        path.setAttribute(
+          "aria-label",
+          `Seleccionar ${regionName}. ${indicatorLabel}: ${valueLabel}. Fuente: ${sourceNames}.`
+        );
+        path.setAttribute("aria-pressed", String(isSelected));
+        path.addEventListener("keydown", keydownHandler);
+        map.on("moveend", updatePathVisibility);
+        updatePathVisibility();
+      };
+      const removePathAccessibility = () => {
+        map.off("moveend", updatePathVisibility);
+        renderedPath?.removeEventListener("keydown", keydownHandler);
+        renderedPath = null;
+      };
+
       coreCircle.on("click", clickHandler);
-      clickHandlersRef.current.push({ target: coreCircle, type: "click", fn: clickHandler });
+      coreCircle.on("add", addPathAccessibility);
+      coreCircle.on("remove", removePathAccessibility);
+      pathCleanupHandlersRef.current.push(() => {
+        coreCircle.off("click", clickHandler);
+        coreCircle.off("add", addPathAccessibility);
+        coreCircle.off("remove", removePathAccessibility);
+        removePathAccessibility();
+      });
       coreCircle.bindTooltip(
-        regionTooltipHtml(escapeHtml(region.name || region.regionName || "Zona"), region.gapScore, color, isAiHighlight),
+        regionTooltipHtml(
+          escapeHtml(region.name || region.regionName || "Zona"),
+          escapeHtml(indicatorLabel),
+          escapeHtml(valueLabel),
+          sourceLabel,
+          color,
+          isAiHighlight
+        ),
         { permanent: false, direction: "top", opacity: 1, className: "leaflet-tooltip-custom" }
       );
       coreCircle.addTo(overlayLayer);
@@ -290,33 +357,12 @@ export default function MapComponent({
         iconAnchor: [0, 0],
       });
 
-      L.marker(coords, { icon: labelIcon, interactive: false }).addTo(overlayLayer);
-    });
-
-    // Antenna tower nodes
-    ANTENNA_NODES.forEach((node) => {
-      const regionData = regions.find((r) => r.id === node.region);
-      const isAiRegion = aiRegionSet.has(node.region);
-      const color = regionData ? gapColor(regionData.gapScore) : "#10b981";
-
-      const marker = L.marker([node.lat, node.lng], {
-        icon: getAntennaIcon(color, isAiRegion),
-      });
-
-      marker.bindTooltip(
-        `<div style="font-family:monospace;font-size:11px;color:#94a3b8;background:#0f172a;padding:4px 8px;border:1px solid rgba(255,255,255,0.1);border-radius:2px;">
-          Antena CDR${isAiRegion ? " • <span style='color:" + color + "'>Zona Analizada</span>" : ""}
-        </div>`,
-        { className: "leaflet-tooltip-custom" }
-      );
-
-      marker.addTo(overlayLayer);
+      L.marker(coords, { icon: labelIcon, interactive: false, keyboard: false }).addTo(overlayLayer);
     });
 
     return () => {
-      clickHandlersRef.current.forEach(({ target, type, fn }) => { target.off(type, fn); });
-      clickHandlersRef.current = [];
-      heatLayer.clearLayers();
+      pathCleanupHandlersRef.current.forEach((cleanup) => cleanup());
+      pathCleanupHandlersRef.current = [];
       overlayLayer.clearLayers();
     };
   }, [regions, selectedRegion, activeIndicator, aiRegionSet]);
@@ -332,25 +378,50 @@ export default function MapComponent({
 
     aiHighlightedRegions.forEach((regionId) => {
       const coords = REGION_COORDINATES[regionId];
-      const regionData = regions.find((r) => r.id === regionId);
       if (!coords) return;
 
-      const color = regionData ? gapColor(regionData.gapScore) : "#f59e0b";
-
       const beacon = L.marker(coords, {
-        icon: getAiBeaconIcon(color),
+        icon: getAiBeaconIcon("#fbbf24"),
         zIndexOffset: 1000,
+        interactive: false,
+        keyboard: false,
       });
 
       beacon.addTo(aiLayer);
     });
-  }, [aiHighlightedRegions, regions]);
+  }, [aiHighlightedRegions]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const coords = selectedRegion ? REGION_COORDINATES[selectedRegion.id] : undefined;
+    if (!map || !coords) return;
+
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.panTo(coords, { animate: !prefersReducedMotion, duration: 0.25 });
+  }, [selectedRegion]);
 
   return (
     <div
-      ref={containerRef}
-      className="w-full h-full min-h-[380px] bg-[#060a12] rounded-sm overflow-hidden shadow-inner"
-      style={{ zIndex: 1 }}
-    />
+      role="region"
+      aria-label="Mapa visual de regiones. Para elegir una región, usá los botones que aparecen debajo del mapa."
+      className="relative w-full h-full min-h-[280px] sm:min-h-[320px]"
+    >
+      <div
+        ref={containerRef}
+        className="w-full h-full min-h-[280px] sm:min-h-[320px] bg-[#060a12] rounded-sm overflow-hidden shadow-inner"
+        style={{ zIndex: 1 }}
+      />
+      {basemapNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute left-3 top-3 z-[1000] max-w-[calc(100%-1.5rem)] border border-white/15 bg-[#0b0c10]/95 px-3 py-2 text-xs font-mono text-white/85 shadow-lg"
+        >
+          {basemapNotice === "fallback"
+            ? "CARTO no está disponible. Se está usando OpenStreetMap."
+            : "No se pudo cargar el mapa base. Verificá tu conexión."}
+        </div>
+      )}
+    </div>
   );
 }

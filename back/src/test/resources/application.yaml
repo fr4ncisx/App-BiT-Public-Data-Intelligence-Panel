@@ -1,3 +1,28 @@
 spring:
   profiles:
     active: test
+
+appbit:
+  api:
+    rate-limit:
+      enabled: true
+      client-ip-header: CF-Connecting-IP
+      use-client-ip-header: false
+      trusted-proxy-cidrs:
+      client-cache-max-size: 10000
+      client-cache-expire-minutes: 1440
+      tiers:
+        ai:
+          capacity: 20
+          refill: 20
+          refill-period: 1m
+        reads:
+          capacity: 60
+          refill: 60
+          refill-period: 1m
+      global:
+        capacity: 300
+        refill: 100
+        refill-period: 1s
+  ai:
+    max-concurrent: 4

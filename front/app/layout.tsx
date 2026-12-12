@@ -14,8 +14,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata = {
-  title: "BiT.Intelligence - Florianópolis Territorial Gaps",
-  description: "Plataforma de análisis de evidencia y brechas territoriales conectada a su backend externo",
+  title: "BiT.Intelligence | Panel de inteligencia territorial",
+  description: "Consulta indicadores y fuentes de evidencia territorial de Florianópolis.",
 };
 
 export default function RootLayout({

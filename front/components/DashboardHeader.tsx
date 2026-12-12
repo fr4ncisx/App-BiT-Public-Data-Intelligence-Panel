@@ -16,7 +16,7 @@ export default function DashboardHeader() {
               BiT.INTELLIGENCE
             </h1>
           </div>
-          <p className="text-sm text-white/50 font-mono uppercase tracking-wider mt-1 hidden sm:block">
+          <p className="text-sm text-white/75 font-mono uppercase tracking-wider mt-1 hidden sm:block">
             Evidencia Territorial & Brechas Socio-Digitales
           </p>
         </div>

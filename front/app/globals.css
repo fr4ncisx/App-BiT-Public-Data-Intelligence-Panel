@@ -48,12 +48,38 @@
 
 .leaflet-control-attribution {
   background: rgba(0,0,0,0.7) !important;
-  color: rgba(255,255,255,0.3) !important;
-  font-size: 9px !important;
+  color: #e2e8f0 !important;
+  font-size: 11px !important;
 }
 
 .leaflet-control-attribution a {
-  color: rgba(255,255,255,0.45) !important;
+  color: #a7f3d0 !important;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid #ffffff !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px #065f46 !important;
+  scroll-margin-block: 1rem;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 2000;
+  top: 1rem;
+  left: 1rem;
+  transform: translateY(calc(-100% - 1rem));
+  border: 2px solid #34d399;
+  border-radius: 2px;
+  background: #06110d;
+  padding: 0.75rem 1rem;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
 }
 
 /* ── Custom Animation Keyframes ─────────────────────────────────────────────── */
@@ -82,6 +108,17 @@
 .animate-bounce-slow { animation: bounce-slow 2.4s infinite; }
 .animate-spin-slow { animation: spin-slow 12s linear infinite; }
 .animate-ping-slow { animation: ping-slow 2s cubic-bezier(0,0,0.2,1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 
 /* ── Text Fit Grow: scales text to fill container width ─────────────────────── */
 .text-fit-grow {
