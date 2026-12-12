@@ -32,6 +32,15 @@ spring:
 
 server:
   shutdown: graceful
+  max-http-request-header-size: 16KB
+  tomcat:
+    connection-timeout: 20s
+    keep-alive-timeout: 30s
+
+appbit:
+  api:
+    rate-limit:
+      use-client-ip-header: false
 
 management:
   endpoints:
