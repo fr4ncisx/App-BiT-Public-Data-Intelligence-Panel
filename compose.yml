@@ -23,13 +23,17 @@ services:
       - postgres_data:/var/lib/postgresql
 
   storage-server:
-    image: minio/minio:latest
+    # Official MinIO community images are no longer published; use the pinned
+    # pgsty mirror for local development and CI.
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     container_name: storage-minio
     mem_limit: 512m
     networks:
       - geo_net
-    env_file:
-      - ./back/.env
+    environment:
+      # Local-only credentials. Do not reuse production B2 keys here.
+      APPBIT_STORAGE_R2_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-appbit_minio_admin}
+      APPBIT_STORAGE_R2_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-appbit_minio_admin_password}
     entrypoint:
       - /bin/sh
       - -c
@@ -51,7 +55,7 @@ services:
     restart: unless-stopped
 
   storage-init:
-    image: minio/mc:latest
+    image: pgsty/mc:RELEASE.2026-12-07T07-00-00Z@sha256:a06865b0188e26e91e710f38ade6025c71de209a90035607822f1518f949e6b9
     container_name: storage-init
     mem_limit: 128m
     networks:
@@ -59,8 +63,10 @@ services:
     depends_on:
       storage-server:
         condition: service_healthy
-    env_file:
-      - ./back/.env
+    environment:
+      APPBIT_STORAGE_R2_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-appbit_minio_admin}
+      APPBIT_STORAGE_R2_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-appbit_minio_admin_password}
+      APPBIT_STORAGE_R2_BUCKET_NAME: ${MINIO_BUCKET:-appbit-datasets}
     entrypoint:
       - /bin/sh
       - -c
@@ -83,7 +89,23 @@ services:
     ports:
       - "8080:8080"
     environment:
-      - SPRING_PROFILES_ACTIVE=dev
+      SPRING_PROFILES_ACTIVE: dev
+      # The backend runs inside the Compose network: use service names, not localhost.
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/geoanalytics_db"
+      # Must match back/db.env (POSTGRES_USER / POSTGRES_PASSWORD).
+      SPRING_DATASOURCE_USERNAME: any_user
+      SPRING_DATASOURCE_PASSWORD: any_password
+      # Local MinIO instead of the production B2 endpoint from back/.env.
+      APPBIT_STORAGE_R2_ENDPOINT: http://storage-server:9000
+      APPBIT_STORAGE_R2_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-appbit_minio_admin}
+      APPBIT_STORAGE_R2_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-appbit_minio_admin_password}
+      APPBIT_STORAGE_R2_BUCKET_NAME: ${MINIO_BUCKET:-appbit-datasets}
+      APPBIT_STORAGE_R2_REGION: us-east-1
+      # Local stack starts with an empty database; opt in once the bucket has the CSVs.
+      APPBIT_INGESTION_ENABLED: "${APPBIT_INGESTION_ENABLED:-false}"
+      # Frontend is served on http://localhost (port 80). CorsProperties currently
+      # validates a single origin; override it for the Next dev server on 3000.
+      APPBIT_API_CORS_ALLOWED_ORIGINS: "${APPBIT_API_CORS_ALLOWED_ORIGINS:-http://localhost}"
     env_file:
       - ./back/.env
     restart: unless-stopped
@@ -103,7 +125,11 @@ services:
   frontend:
     container_name: front-geoanalytics
     image: geoanalytics-frontend:latest
-    build: ./front
+    build:
+      context: ./front
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080}
+        NEXT_PUBLIC_CARTO_API_KEY: ${NEXT_PUBLIC_CARTO_API_KEY:-}
     pull_policy: build
     mem_limit: 256m
     networks:
