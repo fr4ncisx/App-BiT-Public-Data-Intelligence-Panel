@@ -1,91 +1,143 @@
-import { test, expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import axe from "axe-core";
+import { expectedAnswer, mockApi } from "./fixtures";
 
-test.describe("BiT.INTELLIGENCE UI & Visual Components Tests", () => {
+test.describe("Accesibilidad y comportamiento de la interfaz", () => {
   test.beforeEach(async ({ page }) => {
-    // Navigate to the root before each test
+    await mockApi(page);
     await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "BiT.INTELLIGENCE" })).toBeVisible();
   });
 
-  test("should apply the correct premium dark slate theme and visual elements", async ({ page }) => {
-    // Check background styling class or CSS variables
-    const _body = page.locator("body");
-    // Verify that we are using the beautiful #060606 ambient dark background
-    const mainDiv = page.locator("div").first();
-    await expect(mainDiv).toHaveClass(/bg-\[#060606\]|min-h-screen/);
+  test("ofrece una tabla de valores y controles accesibles para el gráfico", async ({ page }) => {
+    const tableDisclosure = page.getByText("Ver valores y elegir región");
+    await tableDisclosure.focus();
+    await page.keyboard.press("Enter");
+    const table = page.getByRole("table", { name: /Valores de Programas de Formación por región/ });
+    await expect(table).toBeVisible();
+    await expect(table).toContainText("indicadores_test.csv");
+    await expect(table).toContainText("0,82 (proporción)");
 
-    // Verify the presence of decorative accent lights or borders
-    const decorativeLine = page.locator(".absolute.top-0.left-0");
-    await expect(decorativeLine).toBeVisible();
+    const selectSouth = table.getByRole("button", { name: "Seleccionar" }).last();
+    await selectSouth.focus();
+    await page.keyboard.press("Space");
+    await expect(table.getByRole("button", { name: "Seleccionada" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { name: "Sur de la Isla" })).toBeVisible();
   });
 
-  test("should render the Consultor Territorial Inteligente suggestions and input correctly", async ({ page }) => {
-    // Check if we are in the fallback screen or have the active assistant query
-    const hasQueryInput = await page.locator("#query-input").isVisible();
-    const hasFallbackInfo = await page.locator("text=Estado del Canal de Datos").isVisible();
+  test("las sugerencias mantienen el foco en la entrada mientras se procesa la consulta", async ({ page }) => {
+    await page.unrouteAll();
+    await mockApi(page, { queryDelayMs: 500 });
+    await page.reload();
 
-    // At least one state is valid. If fallback is active:
-    if (hasFallbackInfo) {
-      const retryButton = page.locator("button:has-text('Reintentar')");
-      await expect(retryButton).toBeVisible();
-      await expect(retryButton).toHaveClass(/bg-white/);
+    const question = page.getByRole("button", { name: /Qué región tiene el valor más alto/ });
+    await question.click();
+    await expect(page.getByLabel("Pregunta para análisis IA")).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: "Analizando la consulta" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Análisis listo" })).toBeVisible();
+    await expect(page.getByText(expectedAnswer)).toBeVisible();
+  });
+
+  test("anuncia la carga inicial y después muestra el dashboard", async ({ page }) => {
+    await page.unrouteAll();
+    await mockApi(page, { catalogDelayMs: 600 });
+    await page.reload();
+    await expect(page.getByRole("status").filter({ hasText: "Sincronizando evidencia territorial" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "BiT.INTELLIGENCE" })).toBeVisible();
+  });
+
+  test("reintentar vuelve a enviar la consulta original después de un error", async ({ page }) => {
+    await page.unrouteAll();
+    await mockApi(page, { failFirstQuery: true });
+    await page.reload();
+
+    const input = page.getByLabel("Pregunta para análisis IA");
+    await input.fill("Consulta original para reintentar");
+    await page.getByRole("button", { name: "Enviar pregunta" }).click();
+    const conversation = page.getByRole("region", { name: "Conversación del análisis" });
+    await expect(conversation.getByRole("alert")).toContainText("El servidor no está disponible temporalmente");
+
+    const retriedRequest = page.waitForRequest((request) => request.url().includes("/data/queries") && request.method() === "POST");
+    await page.getByRole("button", { name: "Reintentar" }).click();
+    const request = await retriedRequest;
+    await expect(page.getByText(expectedAnswer)).toBeVisible();
+    expect(request.postData()).toContain("Consulta original para reintentar");
+  });
+
+  test("muestra un error de ingesta comprensible y anunciado", async ({ page }) => {
+    await page.unrouteAll();
+    await mockApi(page, { failSources: true });
+    await page.reload();
+    await expect(page.getByRole("alert").filter({ hasText: "No se pudo actualizar el estado" })).toBeVisible();
+  });
+
+  test("anuncia cuando no se pueden cargar las teselas del mapa base", async ({ page }) => {
+    await page.unrouteAll();
+    await mockApi(page, { failMapTiles: true });
+    await page.reload();
+    await expect(page.getByRole("status").filter({ hasText: "No se pudo cargar el mapa base" })).toBeVisible({ timeout: 10000 });
+  });
+
+  test("refluye a 320 CSS px y respeta movimiento reducido", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.keyboard.press("Tab");
+    const skipLink = page.getByRole("link", { name: "Ir al contenido principal" });
+    await expect(skipLink).toBeFocused();
+    const mobileFocusOutline = await skipLink.evaluate((element) => getComputedStyle(element).outlineWidth);
+    expect(parseFloat(mobileFocusOutline)).toBeGreaterThanOrEqual(3);
+
+    for (const viewport of [
+      { width: 320, height: 740 },
+      { width: 390, height: 844 },
+      { width: 740, height: 320 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const dimensions = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+      }));
+      expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
     }
 
-    // If query input is active, verify UI states
-    if (hasQueryInput) {
-      const input = page.locator("#query-input");
-      await expect(input).toBeEmpty();
-      await expect(input).toHaveAttribute("placeholder", /Consulte sobre brechas/);
-
-      // Verify suggestion chips are visible
-      const suggestion0 = page.locator("#btn-suggested-0");
-      await expect(suggestion0).toBeVisible();
-      await expect(suggestion0).toContainText("¿Cuáles son las zonas");
-    }
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const prefersReducedMotion = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const animationDuration = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.className = "animate-spin";
+      document.body.append(probe);
+      const duration = getComputedStyle(probe).animationDuration;
+      probe.remove();
+      return duration;
+    });
+    expect(prefersReducedMotion).toBe(true);
+    expect(parseFloat(animationDuration)).toBeLessThan(0.01);
   });
 
-  test("should test click-to-submit behavior on suggested query chips if dashboard is active", async ({ page }) => {
-    const hasQueryInput = await page.locator("#query-input").isVisible();
-    if (hasQueryInput) {
-      const suggestionButton = page.locator("#btn-suggested-0");
-      await suggestionButton.click();
-
-      // Submit button should enter loading state or show active query sending
-      const submitButton = page.locator("#query-submit");
-      await expect(submitButton).toBeDisabled();
-    }
-  });
-
-  test("should render gracefully on mobile viewports", async ({ page }) => {
-    // Resize viewport to mobile size
-    await page.setViewportSize({ width: 375, height: 667 });
-
-    // Validate that the main fallback dialog or main dashboard does not cause layout breaks
-    const headerTitle = page.locator("h1");
-    await expect(headerTitle).toBeVisible();
-
-    const container = page.locator(".max-w-xl");
-    if (await container.isVisible()) {
-      const box = await container.boundingBox();
-      expect(box).not.toBeNull();
-      // Ensure the container fits within the 375px viewport width
-      expect(box!.width).toBeLessThanOrEqual(375);
-    }
-  });
-
-  test("should test the Retry button on fallback screen triggers page reload", async ({ page }) => {
-    const hasFallbackInfo = await page.locator("text=Estado del Canal de Datos").isVisible();
-    if (hasFallbackInfo) {
-      let reloaded = false;
-      page.on("framenavigated", () => {
-        reloaded = true;
+  test("no presenta violaciones automatizadas WCAG A/AA en el dashboard", async ({ page }) => {
+    await expect(page.getByRole("heading", { level: 1, name: "BiT.INTELLIGENCE" })).toBeVisible();
+    await page.addScriptTag({ content: axe.source });
+    const violations = await page.evaluate(async () => {
+      const runner = (window as unknown as {
+        axe: {
+          run: (context: Document, options: { runOnly: { type: "tag"; values: string[] } }) => Promise<{
+            violations: Array<{ id: string; impact: string; help: string; nodes: Array<{ target: string[]; failureSummary?: string }> }>;
+          }>;
+        };
+      }).axe;
+      const result = await runner.run(document, {
+        runOnly: {
+          type: "tag",
+          values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
+        },
       });
-
-      const retryButton = page.locator("button:has-text('Reintentar')");
-      await retryButton.click();
-      
-      // Page should perform reload navigation
-      await page.waitForTimeout(500);
-      expect(reloaded).toBe(true);
-    }
+      return result.violations.map(({ id, impact, help, nodes }) => ({
+        id,
+        impact,
+        help,
+        targets: nodes.map((node) => node.target),
+      }));
+    });
+    expect(violations).toEqual([]);
   });
 });

@@ -1,37 +1,90 @@
-import { test, expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { mockApi } from "./fixtures";
 
-test.describe("BiT.INTELLIGENCE Dashboard E2E Tests", () => {
-  test("should load the application and show the brand title", async ({ page }) => {
-    // Navigate to the root of the app
+test.describe("Dashboard de BiT.INTELLIGENCE", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockApi(page);
     await page.goto("/");
-
-    // We expect the brand header "BiT.INTELLIGENCE" to be visible
-    // (It appears in the header on success and also in the fallback connection screen)
-    const brandHeader = page.locator("h1");
-    await expect(brandHeader).toContainText("BiT.INTELLIGENCE");
+    await expect(page.getByRole("heading", { level: 1, name: "BiT.INTELLIGENCE" })).toBeVisible();
   });
 
-  test("should display a responsive period selector when connected or a fallback status", async ({ page }) => {
-    await page.goto("/");
-
-    // Let's check if the page has loaded successfully or is in the fallback state
-    const fallbackText = page.locator("text=La plataforma de monitoreo territorial");
-    const periodSelect = page.locator("#period-select");
-
-    // At least one of these states should be true depending on backend connectivity
-    const isFallbackVisible = await fallbackText.isVisible();
-    const isPeriodSelectVisible = await periodSelect.isVisible();
-
-    expect(isFallbackVisible || isPeriodSelectVisible).toBe(true);
+  test("carga encabezado, filtros y resumen con la API simulada", async ({ page }) => {
+    await expect(page.getByRole("heading", { level: 1, name: "BiT.INTELLIGENCE" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Dimensión de análisis" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Franja horaria" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Resumen del catálogo" })).toContainText("Fuentes catalogadas");
+    await expect(page.getByText("Confianza Estadística")).toHaveCount(0);
   });
 
-  test("should check for privacy protection label in footer if dashboard loaded", async ({ page }) => {
-    await page.goto("/");
+  test("expone la navegación al contenido principal y la región seleccionada", async ({ page }) => {
+    await page.keyboard.press("Tab");
+    const skipLink = page.getByRole("link", { name: "Ir al contenido principal" });
+    await expect(skipLink).toBeFocused();
+    const focusStyle = await skipLink.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth };
+    });
+    expect(focusStyle.outlineStyle).toBe("solid");
+    expect(parseFloat(focusStyle.outlineWidth)).toBeGreaterThanOrEqual(3);
 
-    const periodSelect = page.locator("#period-select");
-    if (await periodSelect.isVisible()) {
-      const footer = page.locator("footer");
-      await expect(footer).toContainText("Privacidad Asegurada");
+    const regionControls = page.getByRole("group", { name: "Seleccionar región del mapa" });
+    const centerRegion = regionControls.getByRole("button", { name: /Centro Histórico/ });
+    await centerRegion.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Centro Histórico" })).toBeVisible();
+    await expect(centerRegion).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("permite seleccionar las áreas del mapa con teclado y sincroniza el control alternativo", async ({ page }) => {
+    const mapShape = page.getByRole("button", { name: /Seleccionar Centro Histórico/ });
+    await expect(mapShape).toBeVisible();
+    const focusStates = await page.locator("path.leaflet-interactive[role='button']").evaluateAll((paths) =>
+      paths.map((path) => ({
+        tabIndex: path.getAttribute("tabindex"),
+        hidden: path.getAttribute("aria-hidden") === "true",
+      }))
+    );
+    expect(focusStates).toHaveLength(5);
+    for (const focusState of focusStates) {
+      expect(focusState.tabIndex).toBe(focusState.hidden ? "-1" : "0");
     }
+
+    await expect(mapShape).toHaveAttribute("aria-pressed", "false");
+    await mapShape.focus();
+    await page.keyboard.press("Space");
+    await expect(mapShape).toHaveAttribute("aria-pressed", "true");
+    const regionControls = page.getByRole("group", { name: "Seleccionar región del mapa" });
+    await expect(regionControls.getByRole("button", { name: /Centro Histórico/ })).toHaveAttribute("aria-pressed", "true");
+
+    const northRegion = regionControls.getByRole("button", { name: /Norte de la Isla/ });
+    await northRegion.focus();
+    await page.keyboard.press("Enter");
+    await expect(northRegion).toHaveAttribute("aria-pressed", "true");
+    const northMapShape = page.getByRole("button", { name: /Seleccionar Norte de la Isla/ });
+    await expect(northMapShape).toBeVisible();
+    await expect(northMapShape).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("anuncia el estado de ingesta y muestra los datos informados por la API", async ({ page }) => {
+    await expect(page.getByRole("heading", { name: "Fuentes de Datos e Ingesta" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Indicadores territoriales de prueba" })).toBeVisible();
+    await expect(page.getByRole("meter", { name: "Tasa de aceptación de Indicadores territoriales de prueba" }))
+      .toHaveAttribute("aria-valuenow", "96");
+    await expect(page.getByText("Privacidad Asegurada")).toHaveCount(0);
+  });
+
+  test("permite operar los filtros por teclado y comunica la selección", async ({ page }) => {
+    const training = page.getByRole("button", { name: "Programas de Formación", exact: true });
+    const employability = page.getByRole("button", { name: "Empleabilidad", exact: true });
+    await expect(training).toHaveAttribute("aria-pressed", "true");
+    await employability.focus();
+    await page.keyboard.press("Space");
+    await expect(employability).toHaveAttribute("aria-pressed", "true");
+    await expect(training).toHaveAttribute("aria-pressed", "false");
+
+    const night = page.getByRole("button", { name: /Noche/ });
+    await night.focus();
+    await page.keyboard.press("Space");
+    await expect(night).toHaveAttribute("aria-pressed", "true");
   });
 });
