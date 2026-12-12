@@ -77,7 +77,6 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
   const [suggestionsLoading, setSuggestionsLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState("");
   const [showAllRegions, setShowAllRegions] = useState<Record<string, boolean>>({});
-  const chatEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const isUserAtBottomRef = useRef(true);
@@ -92,11 +91,6 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
     });
   }, []);
 
-  const scrollToChatEnd = () => {
-    const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    chatEndRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth" });
-  };
-
   // Track if user is near bottom of chat
   const handleScroll = () => {
     const el = chatContainerRef.current;
@@ -104,10 +98,18 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
     isUserAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   };
 
+  // Scroll only the chat container, never the page
+  const scrollChatToBottom = () => {
+    const el = chatContainerRef.current;
+    if (!el) return;
+    const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    el.scrollTo({ top: el.scrollHeight, behavior: prefersReducedMotion ? "auto" : "smooth" });
+  };
+
   // Auto-scroll only if user was already near bottom
   useEffect(() => {
     if (isUserAtBottomRef.current) {
-      scrollToChatEnd();
+      scrollChatToBottom();
     }
   }, [messages]);
 
@@ -127,8 +129,8 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
     ]);
     setQuery("");
     setStatusMessage("Analizando la consulta.");
-    inputRef.current?.focus();
-    setTimeout(scrollToChatEnd, 50);
+    // Keep focus on the input without scrolling the page; the messages effect scrolls the chat container
+    inputRef.current?.focus({ preventScroll: true });
 
     try {
       const res = await apiFetch<AiAnswer>("/data/queries", {
@@ -471,7 +473,6 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                 )}
               </div>
             ))}
-            <div ref={chatEndRef} />
           </div>
         )}
       </div>
