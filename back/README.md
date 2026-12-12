@@ -118,7 +118,7 @@ The backend uses these variables:
 | `JAVA_TOOL_OPTIONS` | JVM memory and runtime tuning. |
 | `SERVER_PORT` | Main HTTP API port. |
 | `MANAGEMENT_SERVER_PORT` | Actuator management port. |
-| `APPBIT_API_CORS_ALLOWED_ORIGINS` | Allowed frontend origins. |
+| `APPBIT_API_CORS_ALLOWED_ORIGINS` | Allowed frontend origin. The current validator accepts a single origin; comma-separated values are rejected. |
 | `SPRING_AI_GOOGLE_GENAI_API_KEY` | Google GenAI API key for Spring AI. |
 | `SPRING_AI_GOOGLE_GENAI_CHAT_MODEL` | Google GenAI chat model. |
 | `SPRING_DATASOURCE_URL` | PostgreSQL JDBC URL. |
@@ -149,34 +149,55 @@ Production values must point to the Backblaze B2 endpoint and credentials.
 > adapter naming and are still used to target the S3-compatible API of Backblaze
 > B2 (and MinIO locally).
 
+> The official MinIO community images are no longer published. The local compose
+> files pin `pgsty/minio` and `pgsty/mc` as public mirrors. Pin versions and
+> review their supply chain before using them outside local development.
+
 ## Local execution
 
 You need Java 25, Docker, and access to a PostgreSQL database. The local compose
 file starts MinIO only; it does not start PostgreSQL because developers can use
-their own local database.
+their own local database. For the full stack (PostgreSQL + MinIO + backend +
+frontend), use the root `compose.yml`.
 
 1. Create your local `.env` from `.env.example`.
-2. Ensure PostgreSQL is reachable through `SPRING_DATASOURCE_URL`.
-3. Start local object storage:
+2. Ensure PostgreSQL is reachable through `SPRING_DATASOURCE_URL`. If the
+   bucket is empty or points to B2, keep `APPBIT_INGESTION_ENABLED=false`:
+   with `APPBIT_INGESTION_FAIL_FAST=true`, missing CSV files abort startup.
+3. Start local object storage. The stack uses local-only credentials by default
+   (`MINIO_ROOT_USER=appbit_minio_admin`,
+   `MINIO_ROOT_PASSWORD=appbit_minio_admin_password`,
+   `MINIO_BUCKET=appbit-datasets`). Override them with environment variables if
+   needed:
 
 ```powershell
 docker compose -f compose.yaml up -d
 ```
 
-4. Validate the storage configuration:
+4. If the backend runs on the host, point it to the same local storage values in
+   `back/.env`:
+
+```dotenv
+APPBIT_STORAGE_R2_ENDPOINT=http://localhost:9000
+APPBIT_STORAGE_R2_ACCESS_KEY_ID=appbit_minio_admin
+APPBIT_STORAGE_R2_SECRET_ACCESS_KEY=appbit_minio_admin_password
+APPBIT_STORAGE_R2_BUCKET_NAME=appbit-datasets
+```
+
+5. Validate the storage configuration:
 
 ```powershell
 docker compose -f compose.yaml config --quiet
 docker compose -f compose.yaml ps
 ```
 
-5. Run tests:
+6. Run tests:
 
 ```powershell
 .\mvnw.cmd -q test
 ```
 
-6. Start the backend:
+7. Start the backend:
 
 ```powershell
 .\mvnw.cmd spring-boot:run
@@ -294,6 +315,10 @@ appbit-datasets/raw/visent-cdrview/
 For CSV files larger than 1 GB, prefer a client upload when browser upload is
 unstable. Keep object names unchanged because ingestion rules depend on the
 fixed source file names.
+
+Technical notes live in `docs/`. The `docs/csv/` dumps and `docs/*.png`
+screenshots are git-ignored: the CSVs are multi-gigabyte source data and the
+screenshots may contain credentials.
 
 ## Technical decisions
 
