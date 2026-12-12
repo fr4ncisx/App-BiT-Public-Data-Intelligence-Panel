@@ -24,9 +24,11 @@ interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   query?: string;
+  replyToId?: string;
   answer?: AiAnswer;
   loading?: boolean;
   error?: string;
+  demoData?: boolean;
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -73,6 +75,7 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(true);
+  const [statusMessage, setStatusMessage] = useState("");
   const [showAllRegions, setShowAllRegions] = useState<Record<string, boolean>>({});
   const chatEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -82,9 +85,17 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
   useEffect(() => {
     apiFetchSuggestedQuestions().then((qs) => {
       setSuggestions(qs);
+    }).catch(() => {
+      setSuggestions([]);
+    }).finally(() => {
       setSuggestionsLoading(false);
     });
   }, []);
+
+  const scrollToChatEnd = () => {
+    const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    chatEndRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth" });
+  };
 
   // Track if user is near bottom of chat
   const handleScroll = () => {
@@ -96,7 +107,7 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
   // Auto-scroll only if user was already near bottom
   useEffect(() => {
     if (isUserAtBottomRef.current) {
-      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      scrollToChatEnd();
     }
   }, [messages]);
 
@@ -112,11 +123,12 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
     setMessages((prev) => [
       ...prev,
       { id: userMsgId, role: "user", query: trimmed },
-      { id: assistantMsgId, role: "assistant", loading: true },
+      { id: assistantMsgId, role: "assistant", query: trimmed, replyToId: userMsgId, loading: true },
     ]);
     setQuery("");
-    // Force scroll to bottom after user sends message
-    setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    setStatusMessage("Analizando la consulta.");
+    inputRef.current?.focus();
+    setTimeout(scrollToChatEnd, 50);
 
     try {
       const res = await apiFetch<AiAnswer>("/data/queries", {
@@ -127,9 +139,12 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
 
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === assistantMsgId ? { ...m, loading: false, answer: ans } : m
+          m.id === assistantMsgId ? { ...m, loading: false, answer: ans, demoData: res.isDemoData } : m
         )
       );
+      setStatusMessage(res.isDemoData
+        ? "Respuesta de demostración. No se consultó el servicio de análisis."
+        : "Análisis listo.");
 
       if (ans.regions?.length) {
         const zones = [...new Set(ans.regions.flatMap((r) => {
@@ -155,17 +170,21 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
             : m
         )
       );
+      setStatusMessage("");
     }
   };
 
   const handleClear = () => {
     setMessages([]);
     onAiAnswer?.([]);
+    setStatusMessage("Conversación limpia.");
+    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
-  const handleRetry = (queryText: string) => {
-    setMessages((prev) => prev.slice(0, -2)); // remove last user+error messages
-    handleQuerySubmit(queryText);
+  const handleRetry = (message: ChatMessage) => {
+    if (!message.query) return;
+    setMessages((prev) => prev.filter((item) => item.id !== message.id && item.id !== message.replyToId));
+    handleQuerySubmit(message.query);
   };
 
   const isEmpty = messages.length === 0;
@@ -189,21 +208,32 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
             <button
               type="button"
               onClick={handleClear}
-              className="text-[10px] font-mono text-white/30 hover:text-white/60 uppercase tracking-widest transition-colors cursor-pointer"
+              className="min-h-11 px-2 text-xs font-mono text-white/80 hover:text-white uppercase tracking-widest transition-colors cursor-pointer"
             >
               Nueva conversación
             </button>
           )}
         </div>
         {isEmpty && (
-          <p className="text-xs text-white/45 mt-1.5 font-sans leading-relaxed">
-            Haga una pregunta sobre brechas, zonas o indicadores del territorio.
+          <p className="text-xs text-white/75 mt-1.5 font-sans leading-relaxed">
+            Escribí una pregunta sobre brechas, zonas o indicadores del territorio.
           </p>
         )}
       </div>
 
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {statusMessage}
+      </p>
+
       {/* ── Body (scrollable) ───────────────────────────────────────────────── */}
-      <div ref={chatContainerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto min-h-0 relative z-10">
+      <div
+        ref={chatContainerRef}
+        onScroll={handleScroll}
+        role="region"
+        aria-label="Conversación del análisis"
+        aria-busy={messages.some((message) => message.loading)}
+        className="flex-1 overflow-y-auto min-h-0 relative z-10"
+      >
 
         {/* Empty state — guide + suggested queries */}
         {isEmpty && (
@@ -214,35 +244,38 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
               <span className="text-[10px] font-mono text-emerald-400 uppercase tracking-widest font-bold block">
                 Cómo usarlo
               </span>
-              <ul className="space-y-1.5 text-xs text-white/55 font-sans">
+              <ul className="space-y-1.5 text-xs text-white/75 font-sans">
                 <li className="flex items-start gap-2">
-                  <ChevronRight className="w-3 h-3 text-emerald-400/60 flex-shrink-0 mt-0.5" />
-                  Escriba una pregunta en lenguaje natural sobre el territorio
+                  <ChevronRight className="w-3 h-3 text-emerald-300 flex-shrink-0 mt-0.5" />
+                  Escribí una pregunta en lenguaje natural sobre el territorio
                 </li>
                 <li className="flex items-start gap-2">
-                  <ChevronRight className="w-3 h-3 text-emerald-400/60 flex-shrink-0 mt-0.5" />
+                  <ChevronRight className="w-3 h-3 text-emerald-300 flex-shrink-0 mt-0.5" />
                   La IA analiza los indicadores y destaca las zonas relevantes en el mapa
                 </li>
                 <li className="flex items-start gap-2">
-                  <ChevronRight className="w-3 h-3 text-emerald-400/60 flex-shrink-0 mt-0.5" />
-                  Haga clic en una región del resultado para navegar al mapa
+                  <ChevronRight className="w-3 h-3 text-emerald-300 flex-shrink-0 mt-0.5" />
+                  Elegí una región del resultado para verla en el mapa
                 </li>
               </ul>
             </div>
 
             {/* Categorized suggestions */}
             <div className="space-y-2">
-              <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest font-bold block">
+              <span className="text-[10px] font-mono text-white/75 uppercase tracking-widest font-bold block">
                 Preguntas frecuentes
               </span>
               {suggestionsLoading ? (
-                <div className="flex flex-col gap-2">
-                  {[0, 1, 2, 3].map((i) => (
-                    <div key={i} className="bg-white/[0.02] border border-white/6 px-3.5 py-3 rounded-sm animate-pulse">
-                      <div className="h-3 w-24 bg-white/8 rounded-sm mb-2" />
-                      <div className="h-3 w-full bg-white/8 rounded-sm" />
-                    </div>
-                  ))}
+                <div role="status" aria-live="polite" className="flex flex-col gap-2 text-sm text-white/80">
+                  <span>Cargando preguntas sugeridas…</span>
+                  <div aria-hidden="true" className="flex flex-col gap-2">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className="bg-white/[0.02] border border-white/10 px-3.5 py-3 rounded-sm animate-pulse">
+                        <div className="h-3 w-24 bg-white/15 rounded-sm mb-2" />
+                        <div className="h-3 w-full bg-white/15 rounded-sm" />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
@@ -257,8 +290,8 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                         className="group text-left bg-white/[0.02] hover:bg-emerald-500/5 border border-white/6 hover:border-emerald-500/20 px-3.5 py-3 rounded-sm transition-all cursor-pointer"
                       >
                         <div className="flex items-center gap-2 mb-1">
-                          <Icon className="w-3.5 h-3.5 text-white/35 group-hover:text-emerald-400 flex-shrink-0 transition-colors" />
-                          <span className="text-[10px] font-mono text-white/35 group-hover:text-emerald-400/70 uppercase tracking-widest transition-colors">
+                          <Icon className="w-3.5 h-3.5 text-white/75 group-hover:text-emerald-400 flex-shrink-0 transition-colors" />
+                          <span className="text-[10px] font-mono text-white/75 group-hover:text-emerald-300 uppercase tracking-widest transition-colors">
                             {category}
                           </span>
                         </div>
@@ -283,8 +316,8 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                   /* User bubble — right aligned */
                   <div className="max-w-[85%] bg-emerald-500/10 border border-emerald-500/20 rounded-sm px-3.5 py-2.5 rounded-br-sm">
                     <div className="flex items-center gap-1.5 mb-1">
-                      <User className="w-3 h-3 text-emerald-400/60" />
-                      <span className="text-[10px] font-mono text-emerald-400/50 uppercase tracking-widest">Tú</span>
+                      <User className="w-3 h-3 text-emerald-300" />
+                      <span className="text-[10px] font-mono text-emerald-300 uppercase tracking-widest">Tú</span>
                     </div>
                     <p className="text-xs text-white/80 font-sans leading-relaxed">
                       {msg.query}
@@ -297,13 +330,13 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                       /* Loading state */
                       <div className="bg-black/50 border border-white/5 rounded-sm px-4 py-3 rounded-bl-sm">
                         <div className="flex items-center gap-2 mb-2">
-                          <Bot className="w-3 h-3 text-emerald-400/60" />
+                          <Bot className="w-3 h-3 text-emerald-300" />
                           <div className="flex items-center gap-1.5">
                             <div className="w-1.5 h-1.5 rounded-full bg-emerald-400/40 animate-pulse" />
                             <div className="w-1.5 h-1.5 rounded-full bg-emerald-400/30 animate-pulse" style={{ animationDelay: "0.2s" }} />
                             <div className="w-1.5 h-1.5 rounded-full bg-emerald-400/20 animate-pulse" style={{ animationDelay: "0.4s" }} />
                           </div>
-                          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">
+                          <span className="text-sm font-mono text-white/85 uppercase tracking-widest">
                             Analizando...
                           </span>
                         </div>
@@ -315,17 +348,17 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                       </div>
                     ) : msg.error ? (
                       /* Error state */
-                      <div className="bg-rose-500/8 border border-rose-500/25 rounded-sm px-4 py-3 rounded-bl-sm relative overflow-hidden">
+                      <div role="alert" className="bg-rose-500/8 border border-rose-500/35 rounded-sm px-4 py-3 rounded-bl-sm relative overflow-hidden">
                         <div className="absolute top-0 left-0 bottom-0 w-0.5 bg-rose-500" />
                         <div className="flex items-start gap-2">
                           <AlertCircle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0 mt-0.5" />
                           <div className="space-y-2 min-w-0">
-                            <p className="text-xs text-white/65 font-sans leading-relaxed">{msg.error}</p>
+                            <p className="text-sm text-white/90 font-sans leading-relaxed">{msg.error}</p>
                             <div className="flex gap-2">
                               <button
                                 type="button"
-                                onClick={() => handleRetry(msg.query || "")}
-                                className="flex items-center gap-1 text-[10px] bg-white/5 hover:bg-white/10 border border-white/10 text-white/60 hover:text-white/80 px-2.5 py-1.5 rounded-sm font-mono uppercase tracking-wider cursor-pointer transition-all"
+                                onClick={() => handleRetry(msg)}
+                                className="min-h-11 flex items-center gap-2 text-xs bg-white/5 hover:bg-white/10 border border-white/25 text-white/90 hover:text-white px-3 py-2 rounded-sm font-mono uppercase tracking-wider cursor-pointer transition-all"
                               >
                                 <RefreshCw className="w-2.5 h-2.5" />
                                 Reintentar
@@ -338,23 +371,47 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                       /* Answer content */
                       <div className="bg-black/50 border border-white/5 rounded-sm px-4 py-3 rounded-bl-sm">
                         <div className="flex items-center gap-1.5 mb-2">
-                          <Bot className="w-3 h-3 text-emerald-400/60" />
-                          <span className="text-[10px] font-mono text-emerald-400/50 uppercase tracking-widest">
+                          <Bot className="w-3 h-3 text-emerald-300" />
+                          <span className="text-[10px] font-mono text-emerald-300 uppercase tracking-widest">
                             Análisis
                           </span>
                         </div>
 
+                        {msg.demoData && (
+                          <p className="mb-3 border border-amber-300/50 bg-amber-950 px-3 py-2 text-sm font-semibold text-amber-100">
+                            Respuesta de demostración; no se consultó el servicio.
+                          </p>
+                        )}
+
                         <div className="space-y-3">
                           {/* Summary */}
-                          <p className="text-xs text-white/80 leading-relaxed font-sans">
+                          <p className="text-sm text-white/90 leading-relaxed font-sans">
                             {msg.answer.summary}
                           </p>
 
                           {/* Explanation */}
                           {msg.answer.explanation && msg.answer.explanation !== msg.answer.summary && (
-                            <p className="text-[11px] text-white/55 leading-relaxed font-sans border-t border-white/5 pt-2">
+                            <p className="text-sm text-white/80 leading-relaxed font-sans border-t border-white/10 pt-2">
                               {msg.answer.explanation}
                             </p>
+                          )}
+
+                          {msg.answer.sources?.length > 0 && (
+                            <div className="border-t border-white/10 pt-2">
+                              <h3 className="text-sm font-semibold text-white mb-1">Fuentes informadas</h3>
+                              <ul className="list-disc pl-5 text-sm text-white/80 space-y-1">
+                                {msg.answer.sources.map((source) => <li key={source}>{source}</li>)}
+                              </ul>
+                            </div>
+                          )}
+
+                          {msg.answer.warnings?.length > 0 && (
+                            <div role="note" className="border border-amber-300/50 bg-amber-950/50 p-3 rounded-sm">
+                              <h3 className="text-sm font-semibold text-amber-100 mb-1">Advertencias del análisis</h3>
+                              <ul className="list-disc pl-5 text-sm text-amber-100 space-y-1">
+                                {msg.answer.warnings.map((warning, index) => <li key={`${warning.field ?? "warning"}-${index}`}>{warning.message}</li>)}
+                              </ul>
+                            </div>
                           )}
 
                           {/* Viz suggestion — clickable button */}
@@ -380,8 +437,8 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                           {/* Region buttons */}
                           {msg.answer.regions && msg.answer.regions.length > 0 && (
                             <div className="border-t border-white/5 pt-2">
-                              <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest block mb-1.5">
-                                Zonas destacadas — clic para ir al mapa
+                              <span className="text-sm font-mono text-white/80 uppercase tracking-widest block mb-1.5">
+                                Elegí una zona para verla en el mapa
                               </span>
                               <div className="flex flex-wrap gap-1.5">
                                 {(showAllRegions[msg.id] ? msg.answer.regions : msg.answer.regions.slice(0, 5)).map((reg) => (
@@ -389,7 +446,7 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                                     type="button"
                                     key={reg.regionCode}
                                     onClick={() => onNavigateToRegion?.(reg.regionName)}
-                                    className="flex items-center gap-1 text-[10px] bg-emerald-500/8 hover:bg-emerald-500/15 text-emerald-300 hover:text-emerald-200 border border-emerald-500/20 hover:border-emerald-500/35 px-2 py-1 rounded-sm font-mono uppercase tracking-wider cursor-pointer transition-all"
+                                    className="min-h-10 flex items-center gap-1 text-xs bg-emerald-500/8 hover:bg-emerald-500/15 text-emerald-200 hover:text-white border border-emerald-500/35 hover:border-emerald-300 px-2 py-2 rounded-sm font-mono uppercase tracking-wider cursor-pointer transition-all"
                                   >
                                     <MapPin className="w-2.5 h-2.5 flex-shrink-0" />
                                     {reg.regionName}
@@ -399,7 +456,7 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                                   <button
                                     type="button"
                                     onClick={() => setShowAllRegions((prev) => ({ ...prev, [msg.id]: true }))}
-                                    className="flex items-center gap-1 text-[10px] bg-white/5 hover:bg-white/10 text-white/50 hover:text-white/70 border border-white/10 hover:border-white/20 px-2 py-1 rounded-sm font-mono uppercase tracking-wider cursor-pointer transition-all"
+                                    className="min-h-10 flex items-center gap-1 text-xs bg-white/5 hover:bg-white/10 text-white/90 hover:text-white border border-white/25 hover:border-white/50 px-2 py-2 rounded-sm font-mono uppercase tracking-wider cursor-pointer transition-all"
                                   >
                                     +{msg.answer.regions.length - 5} más
                                   </button>
@@ -428,14 +485,15 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
           }}
           className="relative flex items-center gap-2"
         >
+          <label className="sr-only" htmlFor="query-input">Pregunta para análisis IA</label>
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Ej: ¿Qué zona tiene más brecha digital?"
-            aria-label="Pregunta para análisis IA"
-            className="flex-1 bg-black/50 border border-white/10 hover:border-white/20 focus:border-emerald-500/40 text-sm text-white px-3.5 py-2.5 rounded-sm focus:outline-none transition-colors font-sans placeholder-white/25 min-w-0"
+            aria-describedby="query-hint"
+            className="flex-1 bg-black/50 border border-white/25 hover:border-white/50 focus:border-emerald-300 text-sm text-white px-3.5 py-2.5 rounded-sm transition-colors font-sans placeholder-white/60 min-w-0"
             id="query-input"
           />
           <button
@@ -443,13 +501,13 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
             disabled={!query.trim()}
             aria-label="Enviar pregunta"
             id="query-submit"
-            className="flex-shrink-0 p-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-30 border border-emerald-500/20 hover:border-emerald-500/35 rounded-sm transition-all cursor-pointer"
+            className="min-h-11 min-w-11 flex-shrink-0 p-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-40 border border-emerald-500/35 hover:border-emerald-300 rounded-sm transition-all cursor-pointer"
           >
             <Send className="w-4 h-4 text-emerald-400" />
           </button>
         </form>
-        <p className="text-[10px] text-white/20 font-mono mt-2 text-center">
-          Presione Enter o haga clic en &#10148; para analizar
+        <p id="query-hint" className="text-xs text-white/75 font-mono mt-2 text-center">
+          Presioná Enter o seleccioná «Enviar pregunta» para analizar
         </p>
       </div>
     </div>
