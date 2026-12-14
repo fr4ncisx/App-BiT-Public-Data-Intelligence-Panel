@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { apiFetch, AiAnswer, apiFetchSuggestedQuestions } from "../lib/api";
 import {
   Sparkles,
@@ -9,6 +10,7 @@ import {
   MapPin,
   Map as MapIcon,
   RefreshCw,
+  Plus,
   TrendingUp,
   Users,
   Wifi,
@@ -61,6 +63,31 @@ const SUGGESTED_CATEGORIES = ["Brechas", "Mentoría", "Conectividad", "Formació
 let msgCounter = 0;
 const nextId = () => `msg-${++msgCounter}-${Date.now()}`;
 
+function AnalysisProgress() {
+  return (
+    <div className="relative overflow-hidden bg-black/60 border border-emerald-500/20 rounded-sm px-4 py-3 rounded-bl-sm">
+      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/70 to-transparent" />
+
+      <div className="relative flex items-center gap-2 mb-2.5">
+        <span aria-hidden="true" className="relative flex h-5 w-5 items-center justify-center">
+          <span className="absolute inset-0 rounded-full border border-emerald-400/40 animate-ping-slow motion-reduce:animate-none" />
+          <Bot className="relative h-3.5 w-3.5 text-emerald-300" />
+        </span>
+        <span className="text-sm font-mono text-emerald-200 uppercase tracking-widest">Preparando tu respuesta</span>
+        <span className="rounded-sm border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-widest text-emerald-300">
+          IA
+        </span>
+      </div>
+
+      <div aria-hidden="true" className="relative space-y-2">
+        <div className="skeleton-shimmer h-3 w-full rounded-sm" />
+        <div className="skeleton-shimmer h-3 w-[88%] rounded-sm" />
+        <div className="skeleton-shimmer h-3 w-[62%] rounded-sm" />
+      </div>
+    </div>
+  );
+}
+
 // ── Props ─────────────────────────────────────────────────────────────────────
 
 interface IntelligenceQueryProps {
@@ -75,6 +102,7 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(true);
+  const [suggestionsError, setSuggestionsError] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [showAllRegions, setShowAllRegions] = useState<Record<string, boolean>>({});
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -84,8 +112,10 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
   useEffect(() => {
     apiFetchSuggestedQuestions().then((qs) => {
       setSuggestions(qs);
+      setSuggestionsError(false);
     }).catch(() => {
       setSuggestions([]);
+      setSuggestionsError(true);
     }).finally(() => {
       setSuggestionsLoading(false);
     });
@@ -128,7 +158,7 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
       { id: assistantMsgId, role: "assistant", query: trimmed, replyToId: userMsgId, loading: true },
     ]);
     setQuery("");
-    setStatusMessage("Analizando la consulta.");
+    setStatusMessage("Estamos preparando tu respuesta.");
     // Keep focus on the input without scrolling the page; the messages effect scrolls the chat container
     inputRef.current?.focus({ preventScroll: true });
 
@@ -145,8 +175,8 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
         )
       );
       setStatusMessage(res.isDemoData
-        ? "Respuesta de demostración. No se consultó el servicio de análisis."
-        : "Análisis listo.");
+        ? "Esta respuesta usa datos de ejemplo y puede no reflejar información actual."
+        : "La respuesta está lista.");
 
       if (ans.regions?.length) {
         const zones = [...new Set(ans.regions.flatMap((r) => {
@@ -155,19 +185,14 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
         }))];
         onAiAnswer?.(zones);
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "";
-      const isUnsafe = !msg || msg.includes("Failed to fetch") || msg.includes("TypeError")
-        || msg.includes("ERR_NETWORK") || msg.includes("stack") || /at\s+/.test(msg);
+    } catch {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === assistantMsgId
             ? {
                 ...m,
                 loading: false,
-                error: isUnsafe
-                  ? "No se pudo procesar la consulta. Verifique su conexión a internet e intente de nuevo."
-                  : msg,
+                error: "No pudimos preparar la respuesta. Podés volver a intentarlo o explorar los indicadores.",
               }
             : m
         )
@@ -180,7 +205,7 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
     setMessages([]);
     onAiAnswer?.([]);
     setStatusMessage("Conversación limpia.");
-    requestAnimationFrame(() => inputRef.current?.focus());
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   };
 
   const handleRetry = (message: ChatMessage) => {
@@ -210,8 +235,9 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
             <button
               type="button"
               onClick={handleClear}
-              className="min-h-11 px-2 text-xs font-mono text-white/80 hover:text-white uppercase tracking-widest transition-colors cursor-pointer"
+              className="min-h-11 inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm border border-white/20 bg-white/[0.04] px-3 text-[11px] font-mono uppercase tracking-widest text-white/85 transition-colors cursor-pointer hover:border-emerald-400/60 hover:bg-emerald-500/10 hover:text-emerald-200"
             >
+              <Plus className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
               Nueva conversación
             </button>
           )}
@@ -267,19 +293,19 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
               <span className="text-[10px] font-mono text-white/75 uppercase tracking-widest font-bold block">
                 Preguntas frecuentes
               </span>
-              {suggestionsLoading ? (
+            {suggestionsLoading ? (
                 <div role="status" aria-live="polite" className="flex flex-col gap-2 text-sm text-white/80">
-                  <span>Cargando preguntas sugeridas…</span>
+                  <span>Cargando sugerencias…</span>
                   <div aria-hidden="true" className="flex flex-col gap-2">
                     {[0, 1, 2, 3].map((i) => (
-                      <div key={i} className="bg-white/[0.02] border border-white/10 px-3.5 py-3 rounded-sm animate-pulse">
-                        <div className="h-3 w-24 bg-white/15 rounded-sm mb-2" />
-                        <div className="h-3 w-full bg-white/15 rounded-sm" />
+                      <div key={i} className="bg-white/[0.02] border border-white/10 px-3.5 py-3 rounded-sm">
+                        <div className="skeleton-shimmer h-3 w-24 rounded-sm mb-2" />
+                        <div className="skeleton-shimmer h-3 w-full rounded-sm" />
                       </div>
                     ))}
                   </div>
                 </div>
-              ) : (
+              ) : suggestions.length > 0 ? (
                 <div className="flex flex-col gap-2">
                   {suggestions.map((text, idx) => {
                     const Icon = SUGGESTED_ICONS[idx % SUGGESTED_ICONS.length];
@@ -304,6 +330,10 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                     );
                   })}
                 </div>
+              ) : (
+                <p role="status" className="rounded-sm border border-white/10 bg-white/[0.02] px-3.5 py-3 text-sm leading-relaxed text-white/75">
+                  {suggestionsError ? "No pudimos cargar sugerencias. Igual podés escribir tu pregunta." : "No hay sugerencias por ahora. Podés escribir tu pregunta."}
+                </p>
               )}
             </div>
           </div>
@@ -330,24 +360,7 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                   <div className="max-w-[90%] space-y-2">
                     {msg.loading ? (
                       /* Loading state */
-                      <div className="bg-black/50 border border-white/5 rounded-sm px-4 py-3 rounded-bl-sm">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Bot className="w-3 h-3 text-emerald-300" />
-                          <div className="flex items-center gap-1.5">
-                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400/40 animate-pulse" />
-                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400/30 animate-pulse" style={{ animationDelay: "0.2s" }} />
-                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400/20 animate-pulse" style={{ animationDelay: "0.4s" }} />
-                          </div>
-                          <span className="text-sm font-mono text-white/85 uppercase tracking-widest">
-                            Analizando...
-                          </span>
-                        </div>
-                        <div className="space-y-2">
-                          <div className="h-3 w-full bg-white/6 rounded-sm" />
-                          <div className="h-3 w-5/6 bg-white/6 rounded-sm" />
-                          <div className="h-3 w-3/4 bg-white/6 rounded-sm" />
-                        </div>
-                      </div>
+                      <AnalysisProgress />
                     ) : msg.error ? (
                       /* Error state */
                       <div role="alert" className="bg-rose-500/8 border border-rose-500/35 rounded-sm px-4 py-3 rounded-bl-sm relative overflow-hidden">
@@ -365,6 +378,9 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                                 <RefreshCw className="w-2.5 h-2.5" />
                                 Reintentar
                               </button>
+                              <Link href="/indicators" className="inline-flex min-h-11 items-center rounded-sm border border-white/25 px-3 py-2 text-xs font-mono uppercase tracking-wider text-white/90 hover:border-emerald-300 hover:text-white">
+                                Ver indicadores
+                              </Link>
                             </div>
                           </div>
                         </div>
@@ -381,7 +397,7 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
 
                         {msg.demoData && (
                           <p className="mb-3 border border-amber-300/50 bg-amber-950 px-3 py-2 text-sm font-semibold text-amber-100">
-                            Respuesta de demostración; no se consultó el servicio.
+                            Esta respuesta usa datos de ejemplo y puede no reflejar información actual.
                           </p>
                         )}
 
@@ -428,11 +444,12 @@ export default function IntelligenceQuery({ onNavigateToRegion, onAiAnswer }: In
                                     return code ? [code] : [];
                                   }))];
                                   onAiAnswer?.(zones);
+                                  onNavigateToRegion?.(msg.answer!.regions![0].regionName);
                                 }}
                                 className="flex items-center gap-1.5 text-[10px] font-mono text-emerald-400 uppercase tracking-widest bg-emerald-500/8 hover:bg-emerald-500/15 border border-emerald-500/20 hover:border-emerald-500/35 px-3 py-2 rounded-sm transition-all cursor-pointer"
                               >
                                 <MapIcon className="w-3 h-3" />
-                                Ver en Mapa
+                                Ver estas zonas en el mapa
                               </button>
                             )}
 

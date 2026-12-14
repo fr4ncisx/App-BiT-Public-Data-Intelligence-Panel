@@ -9,7 +9,7 @@ const MapComponent = dynamic(() => import("./MapComponent"), {
   ssr: false,
   loading: () => (
     <div role="status" aria-live="polite" className="w-full h-full bg-[#0c0d12] flex flex-col items-center justify-center gap-4">
-      <div aria-hidden="true" className="w-10 h-10 border-4 border-emerald-400/25 border-t-emerald-400 rounded-full animate-spin" />
+      <div aria-hidden="true" className="w-8 h-8 rounded-full border border-emerald-300/50" />
       <span className="text-sm font-mono text-white/75 uppercase tracking-widest">
         Inicializando mapa…
       </span>
@@ -37,7 +37,7 @@ export default function InteractiveMap({
   const indicatorLabel = INDICATOR_LABELS[activeIndicator as IndicatorType] ?? activeIndicator;
 
   return (
-    <section aria-labelledby="regional-map-title" className="bg-[#0b0c10] border border-white/10 rounded-sm shadow-2xl flex flex-col h-full relative overflow-hidden">
+    <section aria-labelledby="regional-map-title" className="relative flex h-auto min-w-0 flex-col rounded-sm border border-white/10 bg-[#0b0c10] shadow-2xl lg:h-full">
       <div aria-hidden="true" className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-emerald-400/40 pointer-events-none z-10" />
       <div aria-hidden="true" className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-emerald-400/40 pointer-events-none z-10" />
       <div aria-hidden="true" className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-emerald-400/40 pointer-events-none z-10" />
@@ -64,7 +64,7 @@ export default function InteractiveMap({
         </div>
       )}
 
-      <div className="flex-1 relative overflow-hidden min-h-[250px] lg:min-h-[320px]">
+      <div className="relative h-[320px] min-h-[320px] flex-none overflow-hidden lg:h-auto lg:min-h-[320px] lg:flex-1">
         <MapComponent
           regions={regions}
           selectedRegion={selectedRegion}
@@ -74,7 +74,7 @@ export default function InteractiveMap({
         />
       </div>
 
-      <fieldset className="px-4 py-3 border-t border-white/15 flex-shrink-0">
+      <fieldset className="min-w-0 px-4 py-3 border-t border-white/15 flex-shrink-0">
         <legend className="px-1 text-sm font-semibold text-white">Elegí una región</legend>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Seleccionar región del mapa">
           {regions.map((region) => {
@@ -96,7 +96,7 @@ export default function InteractiveMap({
               </button>
             );
           })}
-          {regions.length === 0 && <p className="text-sm text-white/80">No hay regiones disponibles.</p>}
+          {regions.length === 0 && <p className="text-sm text-white/80">No hay zonas disponibles para esta selección.</p>}
         </div>
       </fieldset>
 

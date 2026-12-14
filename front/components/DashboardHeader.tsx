@@ -1,25 +1,21 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
+import PrimaryNavigation from "./PrimaryNavigation";
 
 export default function DashboardHeader() {
   return (
-    <header className="border-b border-white/10 bg-black/45 backdrop-blur-md sticky top-0 z-40 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
-      {/* Brand */}
-      <div className="flex items-center gap-3.5">
-        <div className="w-9 h-9 bg-white text-black flex items-center justify-center font-bold font-mono tracking-tighter text-sm rounded-sm">
-          BiT
-        </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-base font-bold tracking-[0.25em] text-white uppercase font-mono">
-              BiT.INTELLIGENCE
-            </h1>
-          </div>
-          <p className="text-sm text-white/75 font-mono uppercase tracking-wider mt-1 hidden sm:block">
-            Evidencia Territorial & Brechas Socio-Digitales
-          </p>
-        </div>
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-black/75 px-4 py-3 backdrop-blur-md sm:px-6 sm:py-4">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-3">
+        <Link href="/overview" className="flex min-w-0 items-center gap-3.5 rounded-sm focus-visible:outline-none">
+          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-white font-mono text-sm font-bold tracking-tighter text-black">BiT</span>
+          <span className="min-w-0">
+            <span className="block truncate font-mono text-sm font-bold uppercase tracking-[0.16em] text-white sm:text-base sm:tracking-[0.25em]">BiT.INTELLIGENCE</span>
+            <span className="mt-1 hidden font-mono text-xs uppercase tracking-wider text-white/75 sm:block">Evidencia territorial y brechas socio-digitales</span>
+          </span>
+        </Link>
+        <PrimaryNavigation />
       </div>
     </header>
   );

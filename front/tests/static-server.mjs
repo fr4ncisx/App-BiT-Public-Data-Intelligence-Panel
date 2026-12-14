@@ -29,7 +29,8 @@ const server = createServer((request, response) => {
     return;
   }
 
-  const candidate = resolve(root, `.${pathname}`);
+  const routePath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const candidate = resolve(root, `.${routePath}`);
   if (candidate !== root && !candidate.startsWith(`${root}${sep}`)) {
     response.writeHead(403).end("Forbidden");
     return;
@@ -37,12 +38,18 @@ const server = createServer((request, response) => {
 
   let filePath = candidate;
   if (existsSync(filePath) && statSync(filePath).isDirectory()) filePath = resolve(filePath, "index.html");
+  if (!existsSync(filePath) && extname(routePath) === "") filePath = resolve(root, `.${routePath}.html`);
+  let statusCode = 200;
   if (!existsSync(filePath) || !statSync(filePath).isFile()) {
-    response.writeHead(404).end("Not found");
-    return;
+    filePath = resolve(root, "404.html");
+    statusCode = 404;
+    if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+      response.writeHead(404).end("Not found");
+      return;
+    }
   }
 
-  response.writeHead(200, {
+  response.writeHead(statusCode, {
     "Content-Type": mimeTypes[extname(filePath).toLowerCase()] ?? "application/octet-stream",
     "X-Content-Type-Options": "nosniff",
   });

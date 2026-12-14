@@ -255,17 +255,8 @@ export interface ApiFetchResponse<T> {
  * Questions are pre-generated at cold start and refreshed every 10 minutes.
  */
 export async function apiFetchSuggestedQuestions(): Promise<string[]> {
-  try {
-    const res = await apiFetch<string[]>("/data/suggestions");
-    return res.data;
-  } catch {
-    return [
-      "¿Qué zona tiene la mayor brecha de conectividad digital?",
-      "¿Dónde se necesitan más mentores según la vulnerabilidad social?",
-      "Comparar el acceso a banda ancha entre Norte y Continente",
-      "¿Cuáles son las zonas con menor nivel de alfabetización digital?",
-    ];
-  }
+  const res = await apiFetch<string[]>("/data/suggestions");
+  return res.data;
 }
 
 /** Internal shape of raw backend sub-region objects from `/api/v1/maps/regions` */
@@ -407,6 +398,7 @@ function mapBackendCatalog(backendData: Record<string, unknown>): Catalog {
  */
 function mapBackendRegions(backendData: Record<string, unknown>): { regions: Region[] } {
   const backendRegions = (backendData.regions as BackendRegion[] | undefined) || [];
+  if (backendRegions.length === 0) return { regions: [] };
 
   const zoneDefs = [
     {

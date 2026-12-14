@@ -4,6 +4,11 @@ export interface MockApiOptions {
   failFirstQuery?: boolean;
   failCatalog?: boolean;
   failSources?: boolean;
+  recoverSourcesOnRetry?: boolean;
+  emptySources?: boolean;
+  failedIngestion?: boolean;
+  emptyRegions?: boolean;
+  failSuggestions?: boolean;
   failMapTiles?: boolean;
   queryDelayMs?: number;
   catalogDelayMs?: number;
@@ -55,6 +60,7 @@ const answer = {
 
 export async function mockApi(page: Page, options: MockApiOptions = {}) {
   let queryRequests = 0;
+  let sourceRequests = 0;
 
   await page.route("**/data/catalog*", async (route) => {
     if (options.failCatalog) {
@@ -75,13 +81,17 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
           })),
           indicatorTypes: ["TRAINING", "EMPLOYABILITY", "MENTAL_HEALTH", "MENTORSHIP", "SOCIAL_EXPERIENCE"],
           periods: ["MANHA", "TARDE", "NOITE"],
-          sources: [{ name: "Indicadores de prueba", file: "indicadores_test.csv", sourceType: "SOCIAL" }],
+          sources: options.emptySources ? [] : [{ name: "Indicadores de prueba", file: "indicadores_test.csv", sourceType: "SOCIAL" }],
         },
       },
     });
   });
 
   await page.route("**/maps/regions*", async (route) => {
+    if (options.emptyRegions) {
+      await route.fulfill({ json: { success: true, data: { regions: [] } } });
+      return;
+    }
     const regions = regionRecords.map(({ regionCode, regionName, value }) => ({
       regionCode,
       regionName,
@@ -97,14 +107,22 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
   });
 
   await page.route("**/data/sources*", async (route) => {
-    if (options.failSources) {
+    sourceRequests += 1;
+    if (options.failSources || (options.recoverSourcesOnRetry && sourceRequests <= 2)) {
       await route.fulfill({ status: 503, json: { message: "No disponible" } });
       return;
     }
-    await route.fulfill({ json: { success: true, data: { sources: [sourceRecord] } } });
+    const source = options.failedIngestion
+      ? { ...sourceRecord, lastIngestionState: "FAILED" as const, errorMessage: "Database error: relation unavailable" }
+      : sourceRecord;
+    await route.fulfill({ json: { success: true, data: { sources: options.emptySources ? [] : [source] } } });
   });
 
   await page.route("**/data/suggestions*", async (route) => {
+    if (options.failSuggestions) {
+      await route.fulfill({ status: 503, json: { message: "No disponible" } });
+      return;
+    }
     await route.fulfill({
       json: {
         success: true,

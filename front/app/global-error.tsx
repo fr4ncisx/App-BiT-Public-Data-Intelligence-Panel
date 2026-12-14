@@ -8,12 +8,12 @@ type ErrorType = "connection" | "timeout" | "server" | "unknown";
 function getErrorContent(message: string): { title: string; description: string; type: ErrorType } {
   const msg = message.toLowerCase();
   if (msg.includes("no se pudo conectar") || msg.includes("verifique su conexión"))
-    return { title: "No se pudieron cargar los datos", description: "Los datos del territorio no se pudieron obtener del servidor. Verifique su conexión a internet y recargue la página.", type: "connection" };
+    return { title: "No pudimos cargar la información", description: "Puede ser un problema temporal. Probá de nuevo en unos minutos.", type: "connection" };
   if (msg.includes("tardó demasiado") || msg.includes("timeout"))
-    return { title: "La conexión tardó demasiado", description: "La solicitud tardó más de lo esperado. Verifique su conexión a internet e intente de nuevo.", type: "timeout" };
+    return { title: "Esto está tardando más de lo esperado", description: "Probá de nuevo en unos minutos. No perdiste la información seleccionada.", type: "timeout" };
   if (msg.includes("no está disponible temporalmente") || msg.includes("servidor no"))
-    return { title: "Algo salió mal", description: "Ocurrió un error al cargar la información. Recargue la página para intentar de nuevo.", type: "server" };
-  return { title: "Algo salió mal", description: "Ocurrió un error inesperado. Recargue la página para intentar de nuevo.", type: "unknown" };
+    return { title: "No pudimos mostrar esta página", description: "Probá de nuevo en unos minutos.", type: "server" };
+  return { title: "No pudimos mostrar esta página", description: "Probá de nuevo en unos minutos.", type: "unknown" };
 }
 
 function ConnectionIllustration() {

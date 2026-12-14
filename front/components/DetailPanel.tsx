@@ -34,7 +34,7 @@ export default function DetailPanel({ region, activeIndicator, activePeriod }: D
           Detalle regional
         </h2>
         <p className="text-sm text-white/70 max-w-[240px] mt-3 leading-relaxed">
-          Elegí una región en la lista o en el mapa para consultar el valor informado.
+          Elegí una región en la lista o en el mapa para ver sus datos.
         </p>
       </section>
     );
@@ -75,7 +75,7 @@ export default function DetailPanel({ region, activeIndicator, activePeriod }: D
             <dd className="text-sm text-white mt-1">{periodLabel}</dd>
           </div>
           <div>
-            <dt className="text-xs font-mono text-white/70 uppercase tracking-widest">Registros agrupados</dt>
+            <dt className="text-xs font-mono text-white/70 uppercase tracking-widest">Zonas incluidas</dt>
             <dd className="text-sm text-white mt-1">{region.aggregatedSubregionCount}</dd>
           </div>
           <div>
@@ -83,7 +83,7 @@ export default function DetailPanel({ region, activeIndicator, activePeriod }: D
             <dd className="text-sm text-white/90 mt-1 break-words">
               {region.indicatorSources.length > 0
                 ? region.indicatorSources.join(", ")
-                : "No declarada por el servicio"}
+                : "No se informó una fuente para este dato"}
             </dd>
           </div>
         </dl>
@@ -91,7 +91,7 @@ export default function DetailPanel({ region, activeIndicator, activePeriod }: D
 
       <p className="relative z-10 border-t border-white/10 pt-4 mt-6 text-xs text-white/70 leading-relaxed">
         {region.indicatorValue === null
-          ? "El servicio no informó valores compatibles para esta región, dimensión y período."
+          ? "Todavía no hay datos disponibles para esta región y franja horaria."
           : "El valor es el promedio simple de los registros disponibles en esta región; se conserva la unidad informada por el servicio."}
       </p>
     </section>

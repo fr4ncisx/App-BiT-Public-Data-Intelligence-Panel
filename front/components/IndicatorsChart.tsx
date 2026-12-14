@@ -71,7 +71,7 @@ export default function IndicatorsChart({ regions, activeIndicator, activePeriod
   return (
     <section
       aria-labelledby="indicator-chart-title"
-      className="bg-[#0b0c10] border border-white/10 rounded-sm p-4 lg:p-6 shadow-2xl flex flex-col h-full min-h-[250px] lg:min-h-[360px]"
+      className="bg-[#0b0c10] border border-white/10 rounded-sm p-4 lg:p-6 shadow-2xl flex h-auto flex-col min-h-[250px] lg:min-h-[360px]"
     >
       <div className="pb-4 border-b border-white/10 mb-5">
         <h2 id="indicator-chart-title" className="text-sm font-bold text-white flex items-center gap-2.5 uppercase tracking-wider font-mono">
@@ -83,7 +83,7 @@ export default function IndicatorsChart({ regions, activeIndicator, activePeriod
         </p>
       </div>
 
-      <figure className="flex-1 w-full min-h-[180px]" aria-describedby="indicator-chart-description">
+      <figure className="h-[280px] w-full min-h-[180px] sm:h-[320px] lg:h-[360px]" aria-describedby="indicator-chart-description">
         <figcaption id="indicator-chart-description" className="sr-only">
           Gráfico de barras comparativo de {indicatorLabel} para la franja {periodLabel}. Los valores, las fuentes informadas y los controles de selección están disponibles en la tabla siguiente.
         </figcaption>

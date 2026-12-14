@@ -10,10 +10,10 @@ export default function NotFound() {
           La dirección que abriste no corresponde a una página disponible.
         </p>
         <Link
-          href="/"
+          href="/overview"
           className="inline-block px-5 py-2.5 bg-emerald-500/10 text-emerald-400 rounded-lg text-sm font-medium hover:bg-emerald-500/20 transition-colors"
         >
-          Volver al panel
+          Volver al resumen
         </Link>
       </div>
     </div>

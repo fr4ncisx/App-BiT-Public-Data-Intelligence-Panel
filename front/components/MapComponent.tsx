@@ -418,8 +418,8 @@ export default function MapComponent({
           className="pointer-events-none absolute left-3 top-3 z-[1000] max-w-[calc(100%-1.5rem)] border border-white/15 bg-[#0b0c10]/95 px-3 py-2 text-xs font-mono text-white/85 shadow-lg"
         >
           {basemapNotice === "fallback"
-            ? "CARTO no está disponible. Se está usando OpenStreetMap."
-            : "No se pudo cargar el mapa base. Verificá tu conexión."}
+            ? "No pudimos cargar el fondo habitual del mapa. Se muestra un mapa alternativo."
+            : "El fondo del mapa no está disponible. Podés seguir eligiendo regiones desde la lista."}
         </div>
       )}
     </div>

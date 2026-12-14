@@ -17,26 +17,26 @@ function getErrorContent(type: ErrorType): { title: string; description: string;
   switch (type) {
     case "connection":
       return {
-        title: "No se pudieron cargar los datos",
-        description: "Los datos del territorio no se pudieron obtener del servidor. Verifique su conexión a internet y recargue la página.",
+        title: "No pudimos cargar la información",
+        description: "Puede ser un problema temporal. Probá de nuevo en unos minutos.",
         color: "rose",
       };
     case "timeout":
       return {
-        title: "La conexión tardó demasiado",
-        description: "La solicitud tardó más de lo esperado. Verifique su conexión a internet e intente de nuevo.",
+        title: "Esto está tardando más de lo esperado",
+        description: "Probá de nuevo en unos minutos. No perdiste la información seleccionada.",
         color: "amber",
       };
     case "server":
       return {
         title: "Algo salió mal",
-        description: "Ocurrió un error al cargar la información. Recargue la página para intentar de nuevo.",
+        description: "No pudimos mostrar esta página. Probá de nuevo.",
         color: "rose",
       };
     default:
       return {
         title: "Algo salió mal",
-        description: "Ocurrió un error inesperado. Recargue la página para intentar de nuevo.",
+        description: "No pudimos mostrar esta página. Probá de nuevo.",
         color: "rose",
       };
   }
