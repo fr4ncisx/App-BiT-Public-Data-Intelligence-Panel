@@ -71,7 +71,7 @@ La app corre por defecto en `http://localhost:3000` (configurable: `pnpm dev -p 
 |---|---|
 | `pnpm dev` | Servidor de desarrollo en `http://localhost:3000` |
 | `pnpm build` | Compilación de producción |
-| `pnpm lint` | ESLint |
+| `pnpm lint` | oxlint |
 | `pnpm test:all` | Suite E2E de Playwright con datos simulados |
 | `pnpm test:a11y` | Build estático y validación E2E de accesibilidad en Chromium |
 

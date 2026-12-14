@@ -8,7 +8,7 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
+    "lint": "oxlint",
     "test:e2e": "playwright test tests/dashboard.spec.ts",
     "test:ui": "playwright test tests/ui.spec.ts",
     "test:all": "playwright test",
@@ -32,8 +32,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "axe-core": "^4.14.0",
-    "eslint": "^10.13.0",
-    "eslint-config-next": "16.5.1",
+    "oxlint": "^1.97.0",
     "postcss": "^8.5.31",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3"

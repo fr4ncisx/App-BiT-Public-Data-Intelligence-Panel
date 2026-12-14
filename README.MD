@@ -194,7 +194,7 @@ Puertos por defecto del stack completo: **80** (frontend), **8080** (API) y **90
 
 - **485 tests automatizados** en backend (JUnit + Mockito), cubriendo dominio, API, ingesta e integración con almacenamiento.
 - **3 pipelines de CI** en GitHub Actions: build y test del backend, tests de integración con almacenamiento y build + e2e del frontend.
-- **Playwright** para pruebas e2e del panel, **ESLint** y **Spotless** para consistencia del código.
+- **Playwright** para pruebas e2e del panel, **oxlint** y **Spotless** para consistencia del código.
 
 ---
 

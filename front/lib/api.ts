@@ -287,7 +287,7 @@ export async function apiFetch<T>(path: string, options?: ApiFetchOptions): Prom
       ...fetchOptions,
       headers: {
         "Content-Type": "application/json",
-        ...(fetchOptions?.headers || {}),
+        ...fetchOptions.headers,
       },
     });
 
