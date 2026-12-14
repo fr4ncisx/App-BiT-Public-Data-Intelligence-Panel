@@ -176,11 +176,11 @@ docker compose up -d --build
 - Consola MinIO: `http://localhost:9001` (credenciales locales por defecto: `appbit_minio_admin` / `appbit_minio_admin_password`)
 - Salud del backend (el puerto 9090 no se publica): `docker compose exec backend wget -qO- http://127.0.0.1:9090/actuator/health`
 
-El stack arranca con la base vacía y la ingesta desactivada. Para cargar datos, subí los CSV al bucket local (`appbit-datasets`, prefijo `raw/visent-cdrview`) o apuntá `APPBIT_STORAGE_R2_ENDPOINT` a B2 y activá `APPBIT_INGESTION_ENABLED=true`. Con `APPBIT_INGESTION_FAIL_FAST=true`, un archivo faltante aborta el arranque.
+El stack arranca con la base vacía. Al levantar MinIO, el servicio `storage-init` espeja automáticamente el contenido de `csv/` (raíz del repo) al bucket local `appbit-datasets` (prefijo `raw/visent-cdrview`), así que no hace falta subir los CSV a mano. El espejo es incremental y solo añade o actualiza archivos: nunca borra objetos remotos. Si la carpeta está vacía, colocá ahí los CSV del dataset o apuntá `APPBIT_STORAGE_R2_ENDPOINT` a B2. La ingesta se activa con `APPBIT_INGESTION_ENABLED=true`; con `APPBIT_INGESTION_FAIL_FAST=true`, un archivo registrado que falte en storage aborta el arranque.
 
 ### Desarrollo en host
 
-Para correr backend y frontend fuera de Docker, seguí `back/README.md` y `front/README.md`. El compose de `back/compose.yaml` levanta únicamente MinIO; PostgreSQL y el resto del stack están en `compose.yml`.
+Para correr backend y frontend fuera de Docker, seguí `back/README.md` y `front/README.md`. El compose de `back/compose.yaml` levanta MinIO y su inicializador (bucket y espejo de `csv/`); PostgreSQL y el resto del stack están en `compose.yml`.
 
 Puertos por defecto del stack completo: **80** (frontend), **8080** (API) y **9000/9001** (MinIO). El puerto **9090** (health/actuator) solo es accesible dentro de la red de Compose; no se publica. En desarrollo en host, el frontend usa **3000** y el backend publica **9090**. Todos son configurables: el backend vía `SERVER_PORT` y `MANAGEMENT_SERVER_PORT`; el frontend vía `pnpm dev -p <puerto>`. La URL del backend se define en el frontend con `NEXT_PUBLIC_API_BASE_URL`.
 

@@ -22,3 +22,8 @@ temp/
 
 # Local planning/agent notes (never shipped)
 /tasks/
+
+# Local documentation and dataset dumps (never shipped)
+/docs/
+/back/docs/
+/csv/

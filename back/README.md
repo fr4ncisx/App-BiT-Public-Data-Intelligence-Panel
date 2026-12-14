@@ -303,22 +303,25 @@ APPBIT_STORAGE_R2_CSV_PREFIX=raw/visent-cdrview
 The local compose file uses two services:
 
 - `appbit-minio`: the storage server.
-- `appbit-minio-init`: a short-lived initializer that creates the bucket and
-  the `raw/visent-cdrview/` prefix.
+- `appbit-minio-init`: a short-lived initializer that creates the bucket, the
+  `raw/visent-cdrview/` prefix, and mirrors every file in the repository-root
+  `csv/` directory into it.
 
-Upload local CSV files to:
+Put the local CSV dumps in `csv/` at the repository root; the next start of the
+compose stack uploads them automatically to:
 
 ```text
 appbit-datasets/raw/visent-cdrview/
 ```
 
-For CSV files larger than 1 GB, prefer a client upload when browser upload is
-unstable. Keep object names unchanged because ingestion rules depend on the
-fixed source file names.
+The mirror is incremental and additive: it copies new or changed files, skips
+unchanged ones, and never deletes objects that are absent locally. For manual
+uploads of files larger than 1 GB, prefer a client upload. Keep object names
+unchanged because ingestion rules depend on the fixed source file names.
 
-Technical notes live in `docs/`. The `docs/csv/` dumps and `docs/*.png`
-screenshots are git-ignored: the CSVs are multi-gigabyte source data and the
-screenshots may contain credentials.
+Technical notes live in `docs/`. The `back/docs/`, root `docs/`, and `csv/`
+directories are git-ignored: `csv/` holds the multi-gigabyte source data and
+`docs/*.png` screenshots may contain credentials.
 
 ## Technical decisions
 
