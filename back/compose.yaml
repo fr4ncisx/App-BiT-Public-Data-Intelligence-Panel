@@ -34,6 +34,9 @@ services:
       MINIO_ROOT_USER: "${MINIO_ROOT_USER:-appbit_minio_admin}"
       MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-appbit_minio_admin_password}"
       APPBIT_STORAGE_R2_BUCKET_NAME: "${MINIO_BUCKET:-appbit-datasets}"
+    volumes:
+      # Local dataset dumps. Ignored by git; populate it before first start.
+      - ../csv:/seed:ro
     entrypoint:
       - /bin/sh
       - -c
@@ -43,6 +46,12 @@ services:
         mc mb --ignore-existing "appbit-local/$${APPBIT_STORAGE_R2_BUCKET_NAME}"
         touch /tmp/.keep
         mc cp /tmp/.keep "appbit-local/$${APPBIT_STORAGE_R2_BUCKET_NAME}/raw/visent-cdrview/.keep"
+        if [ -d /seed ] && [ -n "$(ls -A /seed)" ]; then
+          echo "Mirroring local dataset files from /seed to raw/visent-cdrview/..."
+          mc mirror --overwrite /seed "appbit-local/$${APPBIT_STORAGE_R2_BUCKET_NAME}/raw/visent-cdrview"
+        else
+          echo "/seed is empty or missing; upload the dataset CSVs there to seed local storage."
+        fi
     restart: "no"
 
 volumes:
