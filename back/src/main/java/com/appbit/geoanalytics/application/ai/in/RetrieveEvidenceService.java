@@ -97,11 +97,11 @@ public class RetrieveEvidenceService implements RetrieveEvidenceUseCase {
         for (var s : socialData) {
             indicators.add(new IndicatorEvidenceDTO(
                     s.indicatorType(), s.score(),
-                    s.unit(), "Indicadores Sociales (Seed)", "LOW", null));
+                    s.unit(), "Indicadores Sociales", "LOW", null));
         }
 
-        warnings.add(new WarningDTO("WARNING",
-                "Los indicadores sociales provienen de datos semilla estimados, no de fuentes oficiales."));
+        warnings.add(new WarningDTO("INFO",
+                "Los indicadores sociales corresponden a valores territoriales estimados."));
     }
 
     private void collectNetworkIndicators(List<UUID> regionIds,

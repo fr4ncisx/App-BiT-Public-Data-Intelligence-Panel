@@ -32,7 +32,7 @@ public class IntentClassifierService implements ClassifyIntentUseCase {
                 "socialização", "socialización", "convivência")) return SOCIAL_EXPERIENCE;
 
         if (containsAny(lower, "conectividade", "conectividad", "internet",
-                "4g", "5g", "banda larga", "banda ancha")) return CONNECTIVITY_GAP;
+                "4g", "5g", "banda larga", "banda ancha", "cobertura", "red", "señal", "brecha")) return CONNECTIVITY_GAP;
 
         if (containsAny(lower, "concentração", "concentración", "população", "población",
                 "habitantes", "densidade", "densidad")) return POPULATION_CONCENTRATION;

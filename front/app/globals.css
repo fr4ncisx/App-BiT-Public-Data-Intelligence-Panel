@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
-/* Minimal custom scrollbar for dashboard list grids */
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
 ::-webkit-scrollbar {
   width: 4px;
   height: 4px;
@@ -16,7 +20,6 @@
   background: rgba(255, 255, 255, 0.25);
 }
 
-/* ── Leaflet Tooltip Overrides ─────────────────────────────────────────────── */
 .leaflet-tooltip-custom {
   background: transparent !important;
   border: none !important;
@@ -25,20 +28,18 @@
 }
 
 .leaflet-tooltip {
-  font-family: monospace;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Hide default Leaflet tooltip arrow */
 .leaflet-tooltip::before {
   display: none !important;
 }
 
-/* Override default Leaflet controls to match dark theme */
 .leaflet-bar a,
 .leaflet-bar a:hover {
   background-color: #0b0c10 !important;
-  color: rgba(255,255,255,0.8) !important;
-  border-color: rgba(255,255,255,0.1) !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
 }
 
 .leaflet-bar a:hover {
@@ -47,13 +48,17 @@
 }
 
 .leaflet-control-attribution {
-  background: rgba(0,0,0,0.7) !important;
+  background: rgba(0, 0, 0, 0.75) !important;
   color: #e2e8f0 !important;
   font-size: 11px !important;
 }
 
 .leaflet-control-attribution a {
   color: #a7f3d0 !important;
+}
+
+.map-tiles-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(85%);
 }
 
 :where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
@@ -73,7 +78,7 @@
   border-radius: 2px;
   background: #06110d;
   padding: 0.75rem 1rem;
-  color: #fff;
+  color: #ffffff;
   font-size: 1rem;
   font-weight: 700;
 }
@@ -82,7 +87,6 @@
   transform: translateY(0);
 }
 
-/* ── Custom Animation Keyframes ─────────────────────────────────────────────── */
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
   10%, 50%, 90% { transform: translateX(-4px); }
@@ -109,6 +113,45 @@
 .animate-spin-slow { animation: spin-slow 12s linear infinite; }
 .animate-ping-slow { animation: ping-slow 2s cubic-bezier(0,0,0.2,1) infinite; }
 
+@keyframes skeleton-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.skeleton-shimmer {
+  background-color: rgba(255, 255, 255, 0.06);
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(52, 211, 153, 0.25) 45%,
+    rgba(255, 255, 255, 0.16) 55%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: skeleton-shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes thinking-bar {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(220%); }
+}
+
+.thinking-bar {
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0), #34d399, rgba(52, 211, 153, 0));
+  animation: thinking-bar 1.6s ease-in-out infinite;
+}
+
+@keyframes analysis-step-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.analysis-step-in {
+  display: inline-block;
+  animation: analysis-step-in 0.35s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -120,7 +163,6 @@
   }
 }
 
-/* ── Text Fit Grow: scales text to fill container width ─────────────────────── */
 .text-fit-grow {
   text-fit: grow;
 }

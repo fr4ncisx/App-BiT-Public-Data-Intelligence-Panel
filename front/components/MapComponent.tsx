@@ -10,9 +10,6 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-/** Escape HTML special characters to prevent XSS when injecting into L.divIcon templates */
 function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
@@ -21,34 +18,6 @@ function escapeHtml(str: string): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
-
-/** Large pulsing region beacon for AI highlights */
-const getAiBeaconIcon = (color: string) =>
-  L.divIcon({
-    className: "",
-    html: `
-      <div style="position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;">
-        <div style="
-          position:absolute;
-          width:40px;height:40px;border-radius:50%;
-          background:${color}22;
-          border:2px solid ${color};
-          animation:ping 1.6s cubic-bezier(0,0,0.2,1) infinite;
-        "></div>
-        <div style="
-          width:14px;height:14px;border-radius:50%;
-          background:${color};
-          border:2px solid white;
-          box-shadow:0 0 16px 4px ${color};
-        "></div>
-      </div>
-      <style>@keyframes ping{0%{transform:scale(1);opacity:1}75%,100%{transform:scale(2.2);opacity:0}}</style>
-    `,
-    iconSize: [40, 40],
-    iconAnchor: [20, 20],
-  });
-
-// ── Constants ─────────────────────────────────────────────────────────────────
 
 const REGION_COORDINATES: Record<string, [number, number]> = {
   centro:     [-27.5959, -48.5482],
@@ -72,17 +41,15 @@ const CARTO_ATTRIBUTION =
 const OPENSTREETMAP_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
-// ── Tooltip html helper ───────────────────────────────────────────────────────
 const regionTooltipHtml = (
   name: string,
   indicatorLabel: string,
   valueLabel: string,
-  sourceLabel: string,
   color: string,
   isAiHighlight: boolean
 ) => `
   <div style="
-    font-family: monospace;
+    font-family: var(--font-sans), system-ui, sans-serif;
     font-size: 13px;
     color: #e2e8f0;
     background: #0f172a;
@@ -93,14 +60,12 @@ const regionTooltipHtml = (
     min-width: 180px;
     box-shadow: 0 4px 20px rgba(0,0,0,0.6);
   ">
-    ${isAiHighlight ? `<div style="font-size:11px;color:#fcd34d;margin-bottom:4px;letter-spacing:1px;text-transform:uppercase;font-weight:700;">Región destacada por IA</div>` : ""}
+    ${isAiHighlight ? `<div style="font-size:11px;color:#fcd34d;margin-bottom:4px;font-weight:700;">Zona identificada por IA</div>` : ""}
     <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${name}</div>
-    <div style="color:#e2e8f0;font-size:12px;margin-bottom:3px;">${indicatorLabel}: <strong>${valueLabel}</strong></div>
-    <div style="color:#cbd5e1;font-size:11px;">Fuente: ${sourceLabel}</div>
+    <div style="color:#e2e8f0;font-size:12px;">${indicatorLabel}: <strong>${valueLabel}</strong></div>
   </div>
 `;
 
-// ── Props ─────────────────────────────────────────────────────────────────────
 const EMPTY_AI_REGIONS: string[] = [];
 
 interface MapComponentProps {
@@ -111,7 +76,6 @@ interface MapComponentProps {
   aiHighlightedRegions?: string[];
 }
 
-// ── Component ─────────────────────────────────────────────────────────────────
 export default function MapComponent({
   regions,
   selectedRegion,
@@ -125,6 +89,7 @@ export default function MapComponent({
   const aiLayerRef = useRef<L.LayerGroup | null>(null);
   const pathCleanupHandlersRef = useRef<Array<() => void>>([]);
   const [basemapNotice, setBasemapNotice] = useState<"fallback" | "error" | null>(null);
+  const [isOsmActive, setIsOsmActive] = useState(!CARTO_DARK_MATTER_TILE_URL);
 
   const onRegionClick = useEffectEvent((region: Region) => {
     onSelectRegion(region);
@@ -132,7 +97,6 @@ export default function MapComponent({
 
   const aiRegionSet = useMemo(() => new Set(aiHighlightedRegions), [aiHighlightedRegions]);
 
-  // ── Init map once ───────────────────────────────────────────────────────────
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -158,7 +122,6 @@ export default function MapComponent({
       zoomOut?.setAttribute("aria-label", "Alejar el mapa");
       zoomOut?.setAttribute("title", "Alejar el mapa");
 
-      // Re-measure after layout settles (dynamic import + grid hydration)
       timer = setTimeout(() => mapInstance.invalidateSize(), 300);
 
       const recentTileErrors: number[] = [];
@@ -168,6 +131,7 @@ export default function MapComponent({
 
       function startOsmLayer(isFallback: boolean) {
         activeBasemap = "osm";
+        setIsOsmActive(true);
         recentTileErrors.length = 0;
         osmLayer = L.tileLayer(OPENSTREETMAP_TILE_URL, {
           attribution: OPENSTREETMAP_ATTRIBUTION,
@@ -221,13 +185,11 @@ export default function MapComponent({
         startOsmLayer(false);
       }
 
-      // Add a subtle blue-teal overlay for the Florianópolis bay area
       L.rectangle(
         [[-27.45, -48.62], [-27.78, -48.41]],
         { color: "transparent", fillColor: "#0ea5e9", fillOpacity: 0.03, weight: 0 }
       ).addTo(mapInstance);
 
-      // Layer groups for region controls and AI highlighting.
       overlayLayerRef.current = L.layerGroup().addTo(mapInstance);
       aiLayerRef.current = L.layerGroup().addTo(mapInstance);
 
@@ -245,7 +207,6 @@ export default function MapComponent({
     }
   }, []);
 
-  // ── Update region overlays whenever data or selection changes ───────────────
   useEffect(() => {
     const map = mapRef.current;
     const overlayLayer = overlayLayerRef.current;
@@ -261,22 +222,18 @@ export default function MapComponent({
 
       const isSelected = selectedRegion?.id === region.id;
       const isAiHighlight = aiRegionSet.has(region.id);
-      const color = isSelected ? "#34d399" : isAiHighlight ? "#fbbf24" : "#cbd5e1";
+      const color = isSelected ? "#34d399" : isAiHighlight ? "#f97316" : "#cbd5e1";
       const indicatorLabel = INDICATOR_LABELS[activeIndicator as IndicatorType] ?? activeIndicator;
       const valueLabel = formatIndicatorValue(region.indicatorValue, region.indicatorUnit);
-      const sourceNames = region.indicatorSources.length > 0 ? region.indicatorSources.join(", ") : "no declarada";
-      const sourceLabel = escapeHtml(sourceNames);
       const regionName = region.name || region.regionName || "Zona";
 
-      // Neutral region shape: color communicates selection/highlighting only.
       const coreCircle = L.circle(coords, {
-        radius: 1500,
+        radius: isAiHighlight ? 1800 : 1500,
         fillColor: color,
-        fillOpacity: isSelected ? 0.28 : isAiHighlight ? 0.18 : 0.10,
-        color,
-        weight: isSelected ? 3.5 : isAiHighlight ? 2.5 : 1.5,
-        opacity: isSelected || isAiHighlight ? 1.0 : 0.8,
-        dashArray: isAiHighlight && !isSelected ? "8 4" : undefined,
+        fillOpacity: isSelected ? 0.28 : isAiHighlight ? 0.26 : 0.10,
+        color: isAiHighlight && !isSelected ? "#fbbf24" : color,
+        weight: isSelected ? 3 : isAiHighlight ? 1.5 : 1.5,
+        opacity: isSelected ? 1.0 : isAiHighlight ? 0.65 : 0.75,
       });
 
       const clickHandler = () => onRegionClick(region);
@@ -301,7 +258,7 @@ export default function MapComponent({
         path.setAttribute("role", "button");
         path.setAttribute(
           "aria-label",
-          `Seleccionar ${regionName}. ${indicatorLabel}: ${valueLabel}. Fuente: ${sourceNames}.`
+          `Seleccionar ${regionName}. ${indicatorLabel}: ${valueLabel}.`
         );
         path.setAttribute("aria-pressed", String(isSelected));
         path.addEventListener("keydown", keydownHandler);
@@ -328,7 +285,6 @@ export default function MapComponent({
           escapeHtml(region.name || region.regionName || "Zona"),
           escapeHtml(indicatorLabel),
           escapeHtml(valueLabel),
-          sourceLabel,
           color,
           isAiHighlight
         ),
@@ -336,24 +292,27 @@ export default function MapComponent({
       );
       coreCircle.addTo(overlayLayer);
 
-      // Region label marker (invisible icon, just for the label)
       const labelIcon = L.divIcon({
         className: "",
         html: `
           <div style="
-            font-family: monospace;
-            font-size: ${isSelected ? "13px" : "11px"};
-            font-weight: 700;
-            color: ${isSelected ? "#34d399" : isAiHighlight ? color : "rgba(255,255,255,0.8)"};
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
+            position: absolute;
+            width: max-content;
+            font-family: var(--font-sans), system-ui, sans-serif;
+            font-size: ${isSelected ? "12px" : "11px"};
+            font-weight: 600;
+            color: ${isSelected ? "#34d399" : isAiHighlight ? "#fde68a" : "#f8fafc"};
+            background: rgba(11, 12, 16, 0.92);
+            border: 1px solid ${isSelected ? "rgba(52,211,153,0.6)" : isAiHighlight ? "rgba(251,191,36,0.65)" : "rgba(255,255,255,0.2)"};
+            padding: 2px 7px;
+            border-radius: 2px;
             white-space: nowrap;
-            text-shadow: 0 1px 4px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.8);
+            transform: translate(-50%, -150%);
             pointer-events: none;
           ">
-            ${escapeHtml((region.name || region.regionName || "Zona").split(" ").slice(0, 2).join(" "))}
-            ${isAiHighlight ? "<span style='color:" + color + ";font-size:9px;display:block;margin-top:1px;'>⚡ IA</span>" : ""}
+            ${escapeHtml((region.name || region.regionName || "Zona").split(" ").slice(0, 2).join(" "))}${isAiHighlight ? "<span style='color:#fbbf24;font-size:10px;margin-left:5px;font-weight:700;'>· IA</span>" : ""}
           </div>`,
+        iconSize: [0, 0],
         iconAnchor: [0, 0],
       });
 
@@ -367,7 +326,6 @@ export default function MapComponent({
     };
   }, [regions, selectedRegion, activeIndicator, aiRegionSet]);
 
-  // ── AI highlight beacon layer (pulsing markers on ai regions) ───────────────
   useEffect(() => {
     const aiLayer = aiLayerRef.current;
     if (!aiLayer) return;
@@ -380,16 +338,58 @@ export default function MapComponent({
       const coords = REGION_COORDINATES[regionId];
       if (!coords) return;
 
-      const beacon = L.marker(coords, {
-        icon: getAiBeaconIcon("#fbbf24"),
-        zIndexOffset: 1000,
+      L.circle(coords, {
+        radius: 2900,
+        fillColor: "#f97316",
+        fillOpacity: 0.12,
+        stroke: false,
         interactive: false,
-        keyboard: false,
-      });
+      }).addTo(aiLayer);
 
-      beacon.addTo(aiLayer);
+      L.circle(coords, {
+        radius: 2100,
+        fillColor: "#fb923c",
+        fillOpacity: 0.18,
+        stroke: false,
+        interactive: false,
+      }).addTo(aiLayer);
+
+      L.circle(coords, {
+        radius: 1100,
+        fillColor: "#fbbf24",
+        fillOpacity: 0.26,
+        stroke: false,
+        interactive: false,
+      }).addTo(aiLayer);
     });
   }, [aiHighlightedRegions]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (aiHighlightedRegions.length === 0) {
+      if (!selectedRegion) {
+        map.flyTo([-27.5850, -48.5100], 11, { animate: !prefersReducedMotion, duration: 0.35 });
+      }
+      return;
+    }
+
+    const coordsList = aiHighlightedRegions
+      .map((id) => REGION_COORDINATES[id])
+      .filter((coords): coords is [number, number] => Boolean(coords));
+
+    if (coordsList.length === 1) {
+      map.flyTo(coordsList[0], 13, { animate: !prefersReducedMotion, duration: 0.45 });
+    } else if (coordsList.length > 1) {
+      map.fitBounds(L.latLngBounds(coordsList), {
+        padding: [48, 48],
+        maxZoom: 13,
+        animate: !prefersReducedMotion,
+      });
+    }
+  }, [aiHighlightedRegions, selectedRegion]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -397,7 +397,7 @@ export default function MapComponent({
     if (!map || !coords) return;
 
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    map.panTo(coords, { animate: !prefersReducedMotion, duration: 0.25 });
+    map.flyTo(coords, 13, { animate: !prefersReducedMotion, duration: 0.35 });
   }, [selectedRegion]);
 
   return (
@@ -408,14 +408,14 @@ export default function MapComponent({
     >
       <div
         ref={containerRef}
-        className="w-full h-full min-h-[280px] sm:min-h-[320px] bg-[#060a12] rounded-sm overflow-hidden shadow-inner"
+        className={`w-full h-full min-h-[280px] sm:min-h-[320px] bg-[#060a12] overflow-hidden ${isOsmActive ? "map-tiles-dark" : ""}`}
         style={{ zIndex: 1 }}
       />
       {basemapNotice && (
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none absolute left-3 top-3 z-[1000] max-w-[calc(100%-1.5rem)] border border-white/15 bg-[#0b0c10]/95 px-3 py-2 text-xs font-mono text-white/85 shadow-lg"
+          className="pointer-events-none absolute left-3 top-3 z-[1000] max-w-[calc(100%-1.5rem)] border border-white/15 bg-[#0b0c10]/95 px-3 py-2 text-xs font-mono text-white/90 shadow-lg"
         >
           {basemapNotice === "fallback"
             ? "CARTO no está disponible. Se está usando OpenStreetMap."

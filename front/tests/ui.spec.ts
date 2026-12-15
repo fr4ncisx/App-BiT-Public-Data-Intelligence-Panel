@@ -10,6 +10,7 @@ test.describe("Accesibilidad y comportamiento de la interfaz", () => {
   });
 
   test("ofrece una tabla de valores y controles accesibles para el gráfico", async ({ page }) => {
+    await page.getByRole("navigation", { name: "Navegación principal" }).getByRole("link", { name: "Indicadores" }).click();
     const tableDisclosure = page.getByText("Ver valores y elegir región");
     await tableDisclosure.focus();
     await page.keyboard.press("Enter");
@@ -36,6 +37,25 @@ test.describe("Accesibilidad y comportamiento de la interfaz", () => {
     await expect(page.getByRole("status").filter({ hasText: "Analizando la consulta" })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "Análisis listo" })).toBeVisible();
     await expect(page.getByText(expectedAnswer)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Conversación del análisis" })).not.toContainText("indicadores_test.csv");
+  });
+
+  test("no desplaza la página al enviar una consulta desde una sugerencia", async ({ page }) => {
+    await page.setViewportSize({ width: 795, height: 768 });
+    await page.reload();
+
+    const question = page.getByRole("button", { name: /Qué región tiene el valor más alto/ });
+    await question.scrollIntoViewIfNeeded();
+    const initialScrollY = await page.evaluate(() => window.scrollY);
+
+    await question.click();
+    const scrollYAfterClick = await page.evaluate(() => window.scrollY);
+    await expect(page.getByRole("status").filter({ hasText: "Análisis listo" })).toBeVisible();
+    await expect(page.getByText(expectedAnswer)).toBeVisible();
+    const scrollYAfterAnswer = await page.evaluate(() => window.scrollY);
+
+    expect(Math.abs(scrollYAfterClick - initialScrollY)).toBeLessThanOrEqual(1);
+    expect(Math.abs(scrollYAfterAnswer - initialScrollY)).toBeLessThanOrEqual(1);
   });
 
   test("anuncia la carga inicial y después muestra el dashboard", async ({ page }) => {
@@ -64,10 +84,10 @@ test.describe("Accesibilidad y comportamiento de la interfaz", () => {
     expect(request.postData()).toContain("Consulta original para reintentar");
   });
 
-  test("muestra un error de ingesta comprensible y anunciado", async ({ page }) => {
+  test("muestra un error de ingesta comprensible y anunciado en /sources", async ({ page }) => {
     await page.unrouteAll();
     await mockApi(page, { failSources: true });
-    await page.reload();
+    await page.goto("/sources/");
     await expect(page.getByRole("alert").filter({ hasText: "No se pudo actualizar el estado" })).toBeVisible();
   });
 
@@ -114,30 +134,33 @@ test.describe("Accesibilidad y comportamiento de la interfaz", () => {
     expect(parseFloat(animationDuration)).toBeLessThan(0.01);
   });
 
-  test("no presenta violaciones automatizadas WCAG A/AA en el dashboard", async ({ page }) => {
-    await expect(page.getByRole("heading", { level: 1, name: "BiT.INTELLIGENCE" })).toBeVisible();
-    await page.addScriptTag({ content: axe.source });
-    const violations = await page.evaluate(async () => {
-      const runner = (window as unknown as {
-        axe: {
-          run: (context: Document, options: { runOnly: { type: "tag"; values: string[] } }) => Promise<{
-            violations: Array<{ id: string; impact: string; help: string; nodes: Array<{ target: string[]; failureSummary?: string }> }>;
-          }>;
-        };
-      }).axe;
-      const result = await runner.run(document, {
-        runOnly: {
-          type: "tag",
-          values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
-        },
+  test("no presenta violaciones automatizadas WCAG A/AA en las tres rutas", async ({ page }) => {
+    for (const route of ["/", "/indicators/", "/sources/"]) {
+      await page.goto(route);
+      await expect(page.getByRole("heading", { level: 1, name: "BiT.INTELLIGENCE" })).toBeVisible();
+      await page.addScriptTag({ content: axe.source });
+      const violations = await page.evaluate(async () => {
+        const runner = (window as unknown as {
+          axe: {
+            run: (context: Document, options: { runOnly: { type: "tag"; values: string[] } }) => Promise<{
+              violations: Array<{ id: string; impact: string; help: string; nodes: Array<{ target: string[]; failureSummary?: string }> }>;
+            }>;
+          };
+        }).axe;
+        const result = await runner.run(document, {
+          runOnly: {
+            type: "tag",
+            values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
+          },
+        });
+        return result.violations.map(({ id, impact, help, nodes }) => ({
+          id,
+          impact,
+          help,
+          targets: nodes.map((node) => node.target),
+        }));
       });
-      return result.violations.map(({ id, impact, help, nodes }) => ({
-        id,
-        impact,
-        help,
-        targets: nodes.map((node) => node.target),
-      }));
-    });
-    expect(violations).toEqual([]);
+      expect(violations, `Violaciones en ${route}`).toEqual([]);
+    }
   });
 });

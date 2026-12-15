@@ -296,7 +296,7 @@ export async function apiFetch<T>(path: string, options?: ApiFetchOptions): Prom
       ...fetchOptions,
       headers: {
         "Content-Type": "application/json",
-        ...(fetchOptions?.headers || {}),
+        ...fetchOptions?.headers,
       },
     });
 
@@ -407,6 +407,7 @@ function mapBackendCatalog(backendData: Record<string, unknown>): Catalog {
  */
 function mapBackendRegions(backendData: Record<string, unknown>): { regions: Region[] } {
   const backendRegions = (backendData.regions as BackendRegion[] | undefined) || [];
+  if (backendRegions.length === 0) return { regions: [] };
 
   const zoneDefs = [
     {

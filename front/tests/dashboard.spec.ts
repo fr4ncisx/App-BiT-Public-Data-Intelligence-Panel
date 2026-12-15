@@ -6,17 +6,42 @@ test.describe("Dashboard de BiT.INTELLIGENCE", () => {
     await mockApi(page);
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "BiT.INTELLIGENCE" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Dimensión de análisis" })).toBeVisible();
   });
 
-  test("carga encabezado, filtros y resumen con la API simulada", async ({ page }) => {
-    await expect(page.getByRole("heading", { level: 1, name: "BiT.INTELLIGENCE" })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Dimensión de análisis" })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Franja horaria" })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Resumen del catálogo" })).toContainText("Fuentes catalogadas");
+  test("carga navbar, filtros y vista principal de IA + Mapa", async ({ page }) => {
+    const nav = page.getByRole("navigation", { name: "Navegación principal" });
+    await expect(nav.getByRole("link", { name: "Análisis IA" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Indicadores" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Fuentes" })).toBeVisible();
+
+    await expect(page.getByRole("combobox", { name: "Dimensión de análisis" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Franja horaria" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Análisis IA" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Mapa de regiones" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText("Confianza Estadística")).toHaveCount(0);
   });
 
-  test("expone la navegación al contenido principal y la región seleccionada", async ({ page }) => {
+  test("navega por las rutas dedicadas de Indicadores y Fuentes desde la navbar", async ({ page }) => {
+    const nav = page.getByRole("navigation", { name: "Navegación principal" });
+
+    await nav.getByRole("link", { name: "Indicadores" }).click();
+    await expect(page).toHaveURL(/\/indicators\/?$/);
+    await expect(page.getByRole("heading", { name: "Comparativa regional de indicadores" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Métricas comparativas" })).toBeVisible({ timeout: 10000 });
+    await expect(nav.getByRole("link", { name: "Indicadores" })).toHaveAttribute("aria-current", "page");
+
+    await nav.getByRole("link", { name: "Fuentes" }).click();
+    await expect(page).toHaveURL(/\/sources\/?$/);
+    await expect(nav.getByRole("link", { name: "Fuentes" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "Fuentes de Datos e Ingesta" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Indicadores territoriales de prueba" })).toBeVisible();
+    await expect(page.getByRole("meter", { name: "Tasa de aceptación de Indicadores territoriales de prueba" }))
+      .toHaveAttribute("aria-valuenow", "96");
+  });
+
+  test("expone la navegación al contenido principal y abre el detalle regional bajo demanda", async ({ page }) => {
     await page.keyboard.press("Tab");
     const skipLink = page.getByRole("link", { name: "Ir al contenido principal" });
     await expect(skipLink).toBeFocused();
@@ -31,8 +56,15 @@ test.describe("Dashboard de BiT.INTELLIGENCE", () => {
     const centerRegion = regionControls.getByRole("button", { name: /Centro Histórico/ });
     await centerRegion.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading", { name: "Centro Histórico" })).toBeVisible();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Centro Histórico" })).toBeVisible();
     await expect(centerRegion).toHaveAttribute("aria-pressed", "true");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(centerRegion).toHaveAttribute("aria-pressed", "false");
   });
 
   test("permite seleccionar las áreas del mapa con teclado y sincroniza el control alternativo", async ({ page }) => {
@@ -56,6 +88,10 @@ test.describe("Dashboard de BiT.INTELLIGENCE", () => {
     const regionControls = page.getByRole("group", { name: "Seleccionar región del mapa" });
     await expect(regionControls.getByRole("button", { name: /Centro Histórico/ })).toHaveAttribute("aria-pressed", "true");
 
+    const closeButton = page.getByRole("button", { name: "Cerrar detalle regional" });
+    await closeButton.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
     const northRegion = regionControls.getByRole("button", { name: /Norte de la Isla/ });
     await northRegion.focus();
     await page.keyboard.press("Enter");
@@ -65,26 +101,51 @@ test.describe("Dashboard de BiT.INTELLIGENCE", () => {
     await expect(northMapShape).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("anuncia el estado de ingesta y muestra los datos informados por la API", async ({ page }) => {
-    await expect(page.getByRole("heading", { name: "Fuentes de Datos e Ingesta" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Indicadores territoriales de prueba" })).toBeVisible();
-    await expect(page.getByRole("meter", { name: "Tasa de aceptación de Indicadores territoriales de prueba" }))
-      .toHaveAttribute("aria-valuenow", "96");
-    await expect(page.getByText("Privacidad Asegurada")).toHaveCount(0);
+  test("permite operar los filtros por teclado y comunica la selección", async ({ page }) => {
+    const indicatorSelect = page.getByRole("combobox", { name: "Dimensión de análisis" });
+    await expect(indicatorSelect).toHaveValue("TRAINING");
+    await indicatorSelect.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(indicatorSelect).toHaveValue("EMPLOYABILITY");
+
+    const periodSelect = page.getByRole("combobox", { name: "Franja horaria" });
+    await expect(periodSelect).toHaveValue("MANHA");
+    await periodSelect.selectOption("NOITE");
+    await expect(periodSelect).toHaveValue("NOITE");
   });
 
-  test("permite operar los filtros por teclado y comunica la selección", async ({ page }) => {
-    const training = page.getByRole("button", { name: "Programas de Formación", exact: true });
-    const employability = page.getByRole("button", { name: "Empleabilidad", exact: true });
-    await expect(training).toHaveAttribute("aria-pressed", "true");
-    await employability.focus();
-    await page.keyboard.press("Space");
-    await expect(employability).toHaveAttribute("aria-pressed", "true");
-    await expect(training).toHaveAttribute("aria-pressed", "false");
+  test("envía el contexto activo en consultas IA, enfoca la zona en el mapa y limpia con Nueva consulta", async ({ page }) => {
+    await page.getByRole("combobox", { name: "Dimensión de análisis" }).selectOption("EMPLOYABILITY");
+    await page.getByRole("combobox", { name: "Franja horaria" }).selectOption("NOITE");
 
-    const night = page.getByRole("button", { name: /Noche/ });
-    await night.focus();
-    await page.keyboard.press("Space");
-    await expect(night).toHaveAttribute("aria-pressed", "true");
+    const queryRequestPromise = page.waitForRequest((req) => req.url().includes("/data/queries") && req.method() === "POST");
+    const input = page.getByLabel("Pregunta para análisis IA");
+    await input.fill("¿Dónde priorizar empleabilidad en Centro?");
+    await page.getByRole("button", { name: "Enviar pregunta" }).click();
+
+    const queryRequest = await queryRequestPromise;
+    const body = queryRequest.postDataJSON() as { query: string; indicatorType?: string; period?: string };
+    expect(body.query).toBe("¿Dónde priorizar empleabilidad en Centro?");
+    expect(body.indicatorType).toBe("EMPLOYABILITY");
+    expect(body.period).toBe("NOITE");
+
+    await expect(page.getByRole("status").filter({ hasText: "Enfoque para «¿Dónde priorizar empleabilidad en Centro?»" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Conversación del análisis" })).not.toContainText("indicadores_test.csv");
+
+    await page.getByRole("button", { name: "Nueva consulta" }).click();
+    await expect(page.getByText("Consultas sugeridas (hacé clic para analizar)")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Enfoque para" })).toHaveCount(0);
+  });
+
+  test("muestra error de carga inicial y permite recuperar al recargar", async ({ page }) => {
+    await page.unrouteAll();
+    await mockApi(page, { failCatalog: true });
+    await page.reload();
+
+    await expect(page.getByRole("heading", { name: "No se pudieron cargar los datos" })).toBeVisible();
+    await page.unrouteAll();
+    await mockApi(page);
+    await page.getByRole("button", { name: "Volver a cargar los datos" }).click();
+    await expect(page.getByRole("combobox", { name: "Dimensión de análisis" })).toBeVisible();
   });
 });
