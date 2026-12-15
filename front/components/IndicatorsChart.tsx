@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BarChart3 } from "lucide-react";
 import {
   formatIndicatorValue,
@@ -71,39 +71,60 @@ export default function IndicatorsChart({ regions, activeIndicator, activePeriod
   return (
     <section
       aria-labelledby="indicator-chart-title"
-      className="bg-[#0b0c10] border border-white/10 rounded-sm p-4 lg:p-6 shadow-2xl flex flex-col h-full min-h-[250px] lg:min-h-[360px]"
+      className="bg-[#0b0c10] border border-white/10 rounded-sm p-4 lg:p-6 flex flex-col w-full min-h-[260px]"
     >
-      <div className="pb-4 border-b border-white/10 mb-5">
-        <h2 id="indicator-chart-title" className="text-sm font-bold text-white flex items-center gap-2.5 uppercase tracking-wider font-mono">
-          <BarChart3 aria-hidden="true" className="w-5 h-5 text-emerald-400" />
-          <span>Métricas comparativas</span>
-        </h2>
-        <p className="text-sm text-white/75 mt-2 leading-relaxed">
-          Comparación de {indicatorLabel} por región para la franja {periodLabel}.
-        </p>
+      <div className="pb-4 border-b border-white/10 mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h3 id="indicator-chart-title" className="text-sm font-semibold text-white flex items-center gap-2 font-sans">
+            <BarChart3 aria-hidden="true" className="w-4 h-4 text-emerald-400" />
+            <span>Métricas comparativas</span>
+          </h3>
+          <p className="text-sm text-white/70 mt-1 leading-relaxed">
+            Comparación de {indicatorLabel} por región ({periodLabel}). Las barras más altas indican mayor valor registrado; hacé clic en una barra o usá la tabla para abrir el detalle.
+          </p>
+        </div>
       </div>
 
-      <figure className="flex-1 w-full min-h-[180px]" aria-describedby="indicator-chart-description">
+      <figure className="flex-1 w-full min-h-[200px]" aria-describedby="indicator-chart-description">
         <figcaption id="indicator-chart-description" className="sr-only">
           Gráfico de barras comparativo de {indicatorLabel} para la franja {periodLabel}. Los valores, las fuentes informadas y los controles de selección están disponibles en la tabla siguiente.
         </figcaption>
-        <div aria-hidden="true" className="h-full w-full min-h-[180px]">
+        <div aria-hidden="true" className="h-[280px] sm:h-[320px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               accessibilityLayer={false}
               data={chartData}
-              margin={{ top: 5, right: 10, left: -20, bottom: 5 }}
+              margin={{ top: 8, right: 12, left: -16, bottom: 5 }}
             >
-              <XAxis dataKey="name" stroke="#c7cbd1" fontSize={12} tickLine={false} fontFamily="monospace" />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+              <XAxis dataKey="name" stroke="#c7cbd1" fontSize={12} tickLine={false} fontFamily="var(--font-sans), sans-serif" />
               <YAxis
                 stroke="#c7cbd1"
                 fontSize={12}
                 tickLine={false}
-                fontFamily="monospace"
+                fontFamily="var(--font-mono), monospace"
                 domain={isPercentage ? [0, 100] : [0, "auto"]}
               />
               <Tooltip content={(props) => <CustomTooltip {...props} indicatorLabel={indicatorLabel} />} cursor={{ fill: "rgba(255,255,255,0.06)" }} />
-              <Bar dataKey="value" radius={[2, 2, 0, 0]}>
+              <Bar
+                dataKey="value"
+                isAnimationActive={false}
+                radius={[2, 2, 0, 0]}
+                onClick={(barData) => {
+                  const payload = (barData as unknown as { payload?: ChartRecord })?.payload;
+                  if (payload?.rawRegion) {
+                    onSelectRegion(payload.rawRegion);
+                  }
+                }}
+              >
+                <LabelList
+                  dataKey="value"
+                  position="top"
+                  fill="#e5e7eb"
+                  fontSize={11}
+                  fontFamily="var(--font-mono), monospace"
+                  formatter={(v) => (typeof v === "number" ? v.toLocaleString("es-AR", { maximumFractionDigits: 2 }) : "")}
+                />
                 {chartData.map((entry) => {
                   const isSelected = selectedRegion?.id === entry.id;
                   return (
@@ -112,6 +133,7 @@ export default function IndicatorsChart({ regions, activeIndicator, activePeriod
                       fill={isSelected ? "#34d399" : "#aeb8c5"}
                       stroke={isSelected ? "#34d399" : "#aeb8c5"}
                       strokeWidth={isSelected ? 2 : 0.5}
+                      className="cursor-pointer"
                     />
                   );
                 })}
@@ -142,8 +164,8 @@ export default function IndicatorsChart({ regions, activeIndicator, activePeriod
                 return (
                   <tr key={entry.id} className="border-b border-white/10 text-white/90">
                     <th scope="row" className="py-2 pr-3 font-medium">{entry.fullName}</th>
-                    <td className="py-2 pr-3">{formatIndicatorValue(entry.value, entry.unit)}</td>
-                    <td className="py-2 pr-3 break-words">
+                    <td className="py-2 pr-3 font-mono tabular-nums">{formatIndicatorValue(entry.value, entry.unit)}</td>
+                    <td className="py-2 pr-3 break-words font-mono text-xs text-white/85">
                       {entry.sources.length > 0 ? entry.sources.join(", ") : "No declarada"}
                     </td>
                     <td className="py-2">
@@ -151,7 +173,11 @@ export default function IndicatorsChart({ regions, activeIndicator, activePeriod
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => onSelectRegion(entry.rawRegion)}
-                        className="min-h-10 rounded-sm border border-white/25 px-3 py-2 text-sm text-white hover:border-emerald-300 focus-visible:outline-none"
+                        className={`min-h-10 rounded-sm border px-3 py-1.5 text-sm transition-colors cursor-pointer focus-visible:outline-none ${
+                          isSelected
+                            ? "bg-emerald-400 text-[#06110d] border-emerald-300 font-semibold"
+                            : "bg-transparent text-white border-white/25 hover:border-emerald-300"
+                        }`}
                       >
                         {isSelected ? "Seleccionada" : "Seleccionar"}
                       </button>

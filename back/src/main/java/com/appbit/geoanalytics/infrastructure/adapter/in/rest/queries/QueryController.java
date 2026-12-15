@@ -36,8 +36,11 @@ public class QueryController implements QueriesApi {
             @Valid QueryRequest request
     ) {
         var intent = classifyIntentUseCase.execute(request.query());
+        var effectiveRegionCode = (request.regionCode() != null && !request.regionCode().isBlank())
+                ? request.regionCode()
+                : extractRegionCode(request.query());
         var evidence = retrieveEvidenceUseCase.execute(
-                intent, request.regionCode(), request.indicatorType(), request.period());
+                intent, effectiveRegionCode, request.indicatorType(), request.period());
         var language = parseLanguage(request.language());
         var response = generateAIAnswerUseCase.execute(evidence, intent, language);
 
@@ -66,5 +69,16 @@ public class QueryController implements QueriesApi {
         } catch (IllegalArgumentException _) {
             return null;
         }
+    }
+
+    private static @Nullable String extractRegionCode(@Nullable String query) {
+        if (query == null || query.isBlank()) return null;
+        String lower = query.toLowerCase();
+        if (lower.contains("norte") || lower.contains("sc401") || lower.contains("ingleses") || lower.contains("jurere")) return "SC401";
+        if (lower.contains("centro") || lower.contains("historico") || lower.contains("histórico") || lower.contains("beiramar") || lower.contains("trindade")) return "CBD_BEIRAMAR";
+        if (lower.contains("sur") || lower.contains("sul") || lower.contains("campeche") || lower.contains("santo")) return "CAMPECHE";
+        if (lower.contains("este") || lower.contains("leste") || lower.contains("lagoa") || lower.contains("barra")) return "LAGOA";
+        if (lower.contains("continente") || lower.contains("estreito")) return "ESTREITO";
+        return null;
     }
 }

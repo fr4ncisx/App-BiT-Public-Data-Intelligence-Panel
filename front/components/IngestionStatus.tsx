@@ -75,12 +75,12 @@ export default function IngestionStatus() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10 mb-5">
         <div>
-          <h2 className="text-sm font-bold text-white flex items-center gap-2.5 uppercase tracking-wider font-mono">
-            <Layers className="w-5 h-5 text-emerald-400" />
+          <h3 className="text-sm font-semibold text-white flex items-center gap-2 font-sans">
+            <Layers className="w-4 h-4 text-emerald-400" aria-hidden="true" />
             <span>Fuentes de Datos e Ingesta</span>
-          </h2>
-          <p className="text-sm text-white/75 mt-2 leading-relaxed">
-            Estado y trazabilidad declarados para los conjuntos de datos.
+          </h3>
+          <p className="text-sm text-white/70 mt-1 leading-relaxed">
+            Cada tarjeta resume el estado del último proceso de carga, los registros aceptados frente a los rechazados y el nivel de confianza asignado.
           </p>
         </div>
       </div>
@@ -115,7 +115,7 @@ export default function IngestionStatus() {
           )}
 
           {/* Sources Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {sourceData.sources.map((src) => {
               const stateProps = getIngestionStateProps(src.lastIngestionState);
               const StateIcon = stateProps.Icon;
@@ -129,11 +129,11 @@ export default function IngestionStatus() {
                   className="bg-black/60 p-4 rounded-sm border border-white/5 hover:border-white/10 transition-colors flex flex-col justify-between shadow-inner"
                 >
                   {/* Source type badge + state */}
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-xs bg-white/5 border border-white/10 text-white/75 px-2 py-0.5 rounded-sm font-mono uppercase tracking-wider truncate max-w-[150px]">
+                  <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                    <span className="text-xs text-white/75 font-sans">
                       {getSourceTypeLabel(src.sourceType)}
                     </span>
-                    <span className={`text-xs font-mono font-semibold flex items-center gap-1.5 flex-shrink-0 ${stateProps.color}`}>
+                    <span className={`text-xs font-sans font-semibold flex items-center gap-1.5 flex-shrink-0 ${stateProps.color}`}>
                       <span className={`w-2 h-2 rounded-full flex-shrink-0 ${stateProps.dot} ${src.lastIngestionState === "IN_PROGRESS" ? "animate-pulse" : ""}`} />
                       {stateProps.label}
                     </span>
@@ -144,36 +144,34 @@ export default function IngestionStatus() {
                   <p className="text-sm text-white/75 mb-3 leading-relaxed">{src.description}</p>
 
                   {/* Stats row */}
-                  <div className="grid grid-cols-3 gap-2 text-center mb-3">
-                    <div className="bg-white/[0.03] rounded-sm p-1.5 border border-white/5 min-w-0 overflow-hidden">
-                      <div className="text-xs font-bold text-white truncate">{src.rowsRead.toLocaleString()}</div>
-                      <div className="text-xs text-white/75 uppercase tracking-wider">Leídos</div>
+                  <div className="grid grid-cols-3 gap-3 text-left py-2.5 border-y border-white/10 mb-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-white font-mono tabular-nums truncate">{src.rowsRead.toLocaleString()}</div>
+                      <div className="text-[11px] text-white/65 font-sans">Leídos</div>
                     </div>
-                    <div className="bg-emerald-500/5 rounded-sm p-1.5 border border-emerald-500/10 min-w-0 overflow-hidden">
-                      <div className="text-xs font-bold text-emerald-400 truncate">{src.rowsInserted.toLocaleString()}</div>
-                      <div className="text-xs text-white/75 uppercase tracking-wider">Insertados</div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-emerald-400 font-mono tabular-nums truncate">{src.rowsInserted.toLocaleString()}</div>
+                      <div className="text-[11px] text-white/65 font-sans">Insertados</div>
                     </div>
-                    <div className={`rounded-sm p-1.5 border min-w-0 overflow-hidden ${src.rowsRejected > 0 ? "bg-rose-500/5 border-rose-500/10" : "bg-white/[0.03] border-white/5"}`}>
-                      <div className={`text-xs font-bold truncate ${src.rowsRejected > 0 ? "text-rose-400" : "text-white/75"}`}>{src.rowsRejected.toLocaleString()}</div>
-                      <div className="text-xs text-white/75 uppercase tracking-wider">Rechazados</div>
+                    <div className="min-w-0">
+                      <div className={`text-sm font-semibold font-mono tabular-nums truncate ${src.rowsRejected > 0 ? "text-rose-400" : "text-white/75"}`}>{src.rowsRejected.toLocaleString()}</div>
+                      <div className="text-[11px] text-white/65 font-sans">Rechazados</div>
                     </div>
                   </div>
 
-                  {/* Footer: date + confidence + acceptance rate */}
-                  <div className="pt-3 border-t border-white/5 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs text-white/75 font-mono">
-                      <span>Última ingesta:</span>
-                      <span className="text-white/90" suppressHydrationWarning>{formatDate(src.lastIngestionFinishedAt)}</span>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs text-white/75 font-sans">
+                      <span>Última ingesta</span>
+                      <span className="text-white/90 font-mono tabular-nums" suppressHydrationWarning>{formatDate(src.lastIngestionFinishedAt)}</span>
                     </div>
-                    <div className="flex items-center justify-between text-xs text-white/75 font-mono">
-                      <span>Nivel de confianza informado:</span>
-                      <span className="text-white/90">{getConfidenceLabel(src.confidenceLevel)}</span>
+                    <div className="flex items-center justify-between text-xs text-white/75 font-sans">
+                      <span>Confianza informada</span>
+                      <span className="text-white/90 font-medium">{getConfidenceLabel(src.confidenceLevel)}</span>
                     </div>
-                    {/* Acceptance rate progress bar */}
                     <div className="mt-1">
-                      <div className="flex justify-between text-xs text-white/75 font-mono mb-1">
+                      <div className="flex justify-between text-xs text-white/75 font-sans mb-1">
                         <span>Tasa de aceptación</span>
-                        <span>{acceptanceRate === null ? "No disponible" : `${acceptanceRate}%`}</span>
+                        <span className="font-mono tabular-nums text-white/90">{acceptanceRate === null ? "No disponible" : `${acceptanceRate}%`}</span>
                       </div>
                       {acceptanceRate !== null && (
                         <div

@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { MapPin } from "lucide-react";
+import React, { useEffect, useRef } from "react";
+import { X } from "lucide-react";
 import {
   formatIndicatorValue,
   INDICATOR_LABELS,
@@ -13,6 +13,7 @@ interface DetailProps {
   region: Region | null;
   activeIndicator: string;
   activePeriod: string;
+  onClose: () => void;
 }
 
 const PERIOD_LABELS: Record<string, string> = {
@@ -22,78 +23,104 @@ const PERIOD_LABELS: Record<string, string> = {
   MADRUGADA: "Madrugada",
 };
 
-export default function DetailPanel({ region, activeIndicator, activePeriod }: DetailProps) {
+export default function DetailPanel({ region, activeIndicator, activePeriod, onClose }: DetailProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!region) return;
+
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
+  }, [region, onClose]);
+
   if (!region) {
-    return (
-      <section
-        aria-labelledby="region-detail-title"
-        className="bg-[#0b0c10] border border-white/10 rounded-sm p-4 lg:p-6 shadow-2xl flex flex-col justify-center items-center h-full min-h-[280px] lg:min-h-[460px] text-center font-mono"
-      >
-        <MapPin aria-hidden="true" className="w-12 h-12 text-emerald-400 mb-5" />
-        <h2 id="region-detail-title" className="text-sm font-bold text-white uppercase tracking-widest">
-          Detalle regional
-        </h2>
-        <p className="text-sm text-white/70 max-w-[240px] mt-3 leading-relaxed">
-          Elegí una región en la lista o en el mapa para consultar el valor informado.
-        </p>
-      </section>
-    );
+    return null;
   }
 
   const indicatorLabel = INDICATOR_LABELS[activeIndicator as IndicatorType] ?? activeIndicator;
   const periodLabel = PERIOD_LABELS[activePeriod] ?? activePeriod;
+  const isSocialEstimated = ["TRAINING", "EMPLOYABILITY", "MENTAL_HEALTH", "MENTORSHIP", "SOCIAL_EXPERIENCE"].includes(activeIndicator);
 
   return (
-    <section
-      aria-labelledby="region-detail-title"
-      className="bg-[#0b0c10] border border-white/10 rounded-sm p-4 lg:p-6 shadow-2xl flex flex-col h-full min-h-[280px] lg:min-h-[460px] justify-between relative overflow-hidden"
-    >
-      <div
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <button
+        type="button"
+        tabIndex={-1}
         aria-hidden="true"
-        className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff02_1px,transparent_1px),linear-gradient(to_bottom,#ffffff02_1px,transparent_1px)] bg-[size:20px_20px] pointer-events-none"
+        onClick={onClose}
+        className="fixed inset-0 bg-black/70 cursor-default"
       />
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="region-detail-title"
+        className="relative z-10 bg-[#0b0c10] border-l border-white/15 w-full max-w-md h-full p-6 flex flex-col justify-between overflow-y-auto text-white"
+      >
+        <div className="space-y-6">
+          <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+            <div>
+              <span className="text-xs font-sans text-emerald-300 font-semibold">
+                Detalle regional
+              </span>
+              <h2 id="region-detail-title" className="text-xl font-bold text-white mt-1 font-sans">
+                {region.name || region.regionName || "Sin nombre"}
+              </h2>
+            </div>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar detalle regional"
+              className="min-h-10 min-w-10 flex items-center justify-center rounded-sm border border-white/15 bg-white/5 text-white/85 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
 
-      <div className="space-y-5 relative z-10">
-        <div className="border-b border-white/10 pb-4">
-          <span className="text-xs font-mono text-emerald-300 uppercase tracking-widest font-bold">
-            Detalle regional
-          </span>
-          <h2 id="region-detail-title" className="text-lg font-bold text-white uppercase tracking-wider font-mono mt-1">
-            {region.name || region.regionName || "Sin nombre"}
-          </h2>
+          <dl className="space-y-5">
+            <div>
+              <dt className="text-xs font-sans text-white/70">{indicatorLabel}</dt>
+              <dd className="text-3xl font-semibold tracking-tight text-white mt-1 font-mono tabular-nums">
+                {formatIndicatorValue(region.indicatorValue, region.indicatorUnit)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-sans text-white/70">Franja horaria</dt>
+              <dd className="text-sm font-medium text-white mt-1">{periodLabel}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-sans text-white/70">Registros agrupados</dt>
+              <dd className="text-sm font-medium text-white mt-1 font-mono tabular-nums">{region.aggregatedSubregionCount}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-sans text-white/70">Naturaleza del indicador</dt>
+              <dd className="text-sm text-white/90 mt-1">
+                {isSocialEstimated ? "Estimación territorial comparativa" : "Medición agregada"}
+              </dd>
+            </div>
+          </dl>
         </div>
 
-        <dl className="space-y-4">
-          <div>
-            <dt className="text-xs font-mono text-white/70 uppercase tracking-widest">{indicatorLabel}</dt>
-            <dd className="text-2xl font-semibold tracking-tight text-white mt-1">
-              {formatIndicatorValue(region.indicatorValue, region.indicatorUnit)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-mono text-white/70 uppercase tracking-widest">Franja horaria</dt>
-            <dd className="text-sm text-white mt-1">{periodLabel}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-mono text-white/70 uppercase tracking-widest">Registros agrupados</dt>
-            <dd className="text-sm text-white mt-1">{region.aggregatedSubregionCount}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-mono text-white/70 uppercase tracking-widest">Fuente informada</dt>
-            <dd className="text-sm text-white/90 mt-1 break-words">
-              {region.indicatorSources.length > 0
-                ? region.indicatorSources.join(", ")
-                : "No declarada por el servicio"}
-            </dd>
-          </div>
-        </dl>
-      </div>
-
-      <p className="relative z-10 border-t border-white/10 pt-4 mt-6 text-xs text-white/70 leading-relaxed">
-        {region.indicatorValue === null
-          ? "El servicio no informó valores compatibles para esta región, dimensión y período."
-          : "El valor es el promedio simple de los registros disponibles en esta región; se conserva la unidad informada por el servicio."}
-      </p>
-    </section>
+        <p className="border-t border-white/10 pt-4 mt-6 text-xs text-white/70 leading-relaxed">
+          {region.indicatorValue === null
+            ? "El servicio no informó valores compatibles para esta región, dimensión y período."
+            : "El valor es el promedio simple de los registros disponibles en esta región; se conserva la unidad informada por el servicio."}
+        </p>
+      </section>
+    </div>
   );
 }
